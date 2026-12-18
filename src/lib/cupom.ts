@@ -1,0 +1,202 @@
+/** Cupom/comprovante do PDV. Navegador imprime ESC/POS (WebUSB), PDF via impressão do sistema ou TXT. */
+
+export type CupomItem = {
+  nome: string
+  quantidade: number
+  unidade: string
+  precoUnitario: number
+  subtotal: number
+}
+
+export type CupomDados = {
+  cupom: string
+  data: string
+  empresa: { nome?: string; cnpj?: string; endereco?: string; telefone?: string }
+  cliente?: string
+  itens: CupomItem[]
+  subtotal: number
+  desconto: number
+  total: number
+  pagamentos: Array<{ forma: string; valor: number }>
+  mensagem?: string
+}
+
+const limpar = (s: unknown): string =>
+  String(s ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\x20-\x7E]/g, ' ')
+
+const money = (v: number) => (Number(v) || 0).toFixed(2).replace('.', ',')
+
+function linhaDupla(esq: string, dir: string, largura = 32): string {
+  const a = limpar(esq).slice(0, largura)
+  const b = limpar(dir).slice(0, 12)
+  return a + ' '.repeat(Math.max(1, largura - a.length - b.length)) + b
+}
+
+export function textoCupom(d: CupomDados, largura = 32): string {
+  const L = '-'.repeat(largura)
+  const linhas: string[] = []
+  linhas.push(L)
+  linhas.push(centralizar(limpar(d.empresa?.nome || 'P7Mercatto').toUpperCase(), largura))
+  if (d.empresa?.cnpj) linhas.push(centralizar(`CNPJ: ${limpar(d.empresa.cnpj)}`, largura))
+  if (d.empresa?.endereco) linhas.push(centralizar(limpar(d.empresa.endereco).slice(0, largura), largura))
+  if (d.empresa?.telefone) linhas.push(centralizar(`Tel: ${limpar(d.empresa.telefone)}`, largura))
+  linhas.push(L)
+  linhas.push(`CUPOM: ${limpar(d.cupom)}`)
+  linhas.push(limpar(d.data))
+  if (d.cliente) linhas.push(`CLIENTE: ${limpar(d.cliente).slice(0, largura - 9)}`)
+  linhas.push(L)
+  for (const i of d.itens) {
+    linhas.push(linhaDupla(`${limpar(i.nome).slice(0, 22)}`, money(i.subtotal), largura))
+    linhas.push(`  ${money(i.quantidade)} ${limpar(i.unidade)} x ${money(i.precoUnitario)}`)
+  }
+  linhas.push(L)
+  linhas.push(linhaDupla('SUBTOTAL', `R$ ${money(d.subtotal)}`, largura))
+  if (d.desconto > 0) linhas.push(linhaDupla('DESCONTO', `- R$ ${money(d.desconto)}`, largura))
+  linhas.push(linhaDupla('TOTAL', `R$ ${money(d.total)}`, largura))
+  if (d.pagamentos.length) {
+    for (const p of d.pagamentos) linhas.push(linhaDupla(limpar(p.forma), `R$ ${money(p.valor)}`, largura))
+  }
+  linhas.push(L)
+  linhas.push(centralizar(limpar(d.mensagem || 'Obrigado pela preferencia!'), largura))
+  linhas.push(centralizar('P7Mercatto - Estoque | Vendas | Controle', largura))
+  linhas.push('')
+  linhas.push('')
+  return linhas.join('\n')
+}
+
+function centralizar(s: string, largura: number): string {
+  const t = limpar(s).slice(0, largura)
+  const esp = Math.max(0, Math.floor((largura - t.length) / 2))
+  return ' '.repeat(esp) + t
+}
+
+/** ESC/POS: initializes, center header, prints ASCII text, cuts paper. */
+export function gerarEscPos(d: CupomDados): Uint8Array {
+  const encoder = new TextEncoder()
+  const bytes: number[] = []
+  const cmd = (...b: number[]) => bytes.push(...b)
+  const txt = (s: string) => bytes.push(...encoder.encode(s + '\n'))
+
+  cmd(0x1b, 0x40) // ESC @
+  cmd(0x1b, 0x61, 0x01) // center
+  cmd(0x1d, 0x21, 0x11) // double size
+  txt(limpar(d.empresa?.nome || 'P7Mercatto').toUpperCase())
+  cmd(0x1d, 0x21, 0x00)
+  txt(limpar(d.empresa?.cnpj || ''))
+  txt(limpar(d.empresa?.endereco || ''))
+  cmd(0x1b, 0x61, 0x00) // left
+  for (const linha of textoCupom(d).split('\n')) {
+    if (linha.trim() === limpar(d.empresa?.nome || 'P7Mercatto').toUpperCase()) continue
+    if (linha.trim() === limpar(d.empresa?.cnpj || '') && d.empresa?.cnpj) continue
+    if (linha.trim() === limpar(d.empresa?.endereco || '') && d.empresa?.endereco) continue
+    txt(linha.trimEnd())
+  }
+  cmd(0x1b, 0x64, 0x02) // feed
+  cmd(0x1d, 0x56, 0x42, 0x00) // cut
+  return new Uint8Array(bytes)
+}
+
+/** Impressora ESC/POS via WebUSB (Chrome/Edge, HTTPS). */
+export async function imprimirWebUSB(
+  dados: Uint8Array,
+  vendorId?: number,
+  productId?: number,
+): Promise<void> {
+  const usb = (navigator as any).usb
+  if (!usb) throw new Error('WebUSB indisponível. Use Chrome ou Edge em HTTPS.')
+  const filtros = vendorId && productId ? [{ vendorId, productId }] : []
+  const device = await usb.requestDevice({ filters: filtros })
+  await device.open()
+  try {
+    if (!device.configuration) await device.selectConfiguration(1)
+    const iface = device.configuration.interfaces.find((i: any) =>
+      i.alternates?.some((a: any) => a.interfaceClass === 7),
+    ) || device.configuration.interfaces[0]
+    if (!iface) throw new Error('Interface de impressora não encontrada.')
+    await device.claimInterface(iface.interfaceNumber)
+    const alternates = iface.alternates || []
+    const endpoint = alternates
+      .flatMap((a: any) => a.endpoints || [])
+      .find((e: any) => e.direction === 'out')
+    if (!endpoint) throw new Error('Endpoint de impressão não encontrado.')
+    await device.transferOut(endpoint.endpointNumber, dados)
+  } finally {
+    try { await device.close() } catch { /* ignore */ }
+  }
+}
+
+/** Impressora de cupom via Web Bluetooth (serviço UART Nordic compatível). */
+export async function imprimirBluetooth(dados: Uint8Array): Promise<void> {
+  const bt = (navigator as any).bluetooth
+  if (!bt) throw new Error('Web Bluetooth indisponível. Use Chrome/Edge em HTTPS.')
+  const device = await bt.requestDevice({
+    acceptAllDevices: true,
+    optionalServices: ['6e400001-b5a3-f393-e0a9-e50e24dcca9e'],
+  })
+  const server = await device.gatt.connect()
+  try {
+    const service = await server.getPrimaryService('6e400001-b5a3-f393-e0a9-e50e24dcca9e')
+    const characteristic = await service.getCharacteristic('6e400002-b5a3-f393-e0a9-e50e24dcca9e')
+    for (let i = 0; i < dados.length; i += 80) {
+      const parte = dados.slice(i, i + 80)
+      if (typeof characteristic.writeValueWithResponse === 'function') {
+        await characteristic.writeValueWithResponse(parte)
+      } else {
+        await characteristic.writeValue(parte)
+      }
+    }
+  } finally {
+    device.gatt.disconnect()
+  }
+}
+
+export function imprimirNavegador(d: CupomDados): void {
+  const w = window.open('', '_blank', 'width=420,height=700')
+  if (!w) {
+    baixarTxt(d)
+    return
+  }
+  const escape = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string))
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Cupom ${escape(d.cupom)}</title>
+    <style>
+      @page { size: 80mm auto; margin: 4mm; }
+      body { font: 12px/1.35 'Courier New', monospace; color: #000; width: 72mm; margin: 0 auto; }
+      h1 { font-size: 16px; text-align: center; margin: 0 0 4px; }
+      .c { text-align: center; }
+      .line { border-top: 1px dashed #000; margin: 6px 0; }
+      .row { display: flex; justify-content: space-between; gap: 6px; }
+      .row span:last-child { white-space: nowrap; }
+      .small { font-size: 10px; color: #333; }
+      .total { font-weight: bold; font-size: 14px; }
+    </style></head><body>
+    <div class="line"></div><h1>${escape(d.empresa?.nome || 'P7Mercatto')}</h1>
+    <div class="c small">${escape(d.empresa?.cnpj || '')} ${escape(d.empresa?.endereco || '')}</div>
+    <div class="line"></div>
+    <div class="row"><span>CUPOM ${escape(d.cupom)}</span><span>${escape(d.data)}</span></div>
+    ${d.cliente ? `<div class="small">Cliente: ${escape(d.cliente)}</div>` : ''}
+    <div class="line"></div>
+    ${d.itens.map((i) => `<div class="row"><span>${escape(i.nome)}<br><span class="small">${money(i.quantidade)} ${escape(i.unidade)} x ${money(i.precoUnitario)}</span></span><span>${money(i.subtotal)}</span></div>`).join('')}
+    <div class="line"></div>
+    <div class="row"><span>Subtotal</span><span>${money(d.subtotal)}</span></div>
+    ${d.desconto > 0 ? `<div class="row"><span>Desconto</span><span>- ${money(d.desconto)}</span></div>` : ''}
+    <div class="row total"><span>TOTAL</span><span>R$ ${money(d.total)}</span></div>
+    ${d.pagamentos.map((p) => `<div class="row small"><span>${escape(p.forma)}</span><span>R$ ${money(p.valor)}</span></div>`).join('')}
+    <div class="line"></div><div class="c">${escape(d.mensagem || 'Obrigado pela preferencia!')}</div>
+    <div class="c small">P7Mercatto - Estoque | Vendas | Controle</div><br><br>
+    <script>window.onload=function(){setTimeout(function(){window.print()},250)}</script>
+    </body></html>`)
+  w.document.close()
+}
+
+export function baixarTxt(d: CupomDados): void {
+  const blob = new Blob([textoCupom(d)], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `cupom-${d.cupom.replace(/[^a-zA-Z0-9-]/g, '')}.txt`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}

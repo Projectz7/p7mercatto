@@ -1,0 +1,158 @@
+export type Produto = {
+  id: string
+  nome: string
+  codigo: string
+  codigo_barras: string
+  descricao: string
+  categoria: string
+  unidade: string
+  unidade_venda: string
+  pesavel: boolean
+  preco_custo: number
+  preco_venda: number
+  custo_medio: number
+  estoque_minimo: number
+  quantidade_sistema: number
+  validade: string | null
+  fornecedor: string
+  ativo: boolean
+  localizacao: string
+  created_at?: string
+}
+
+export type Lancamento = {
+  id: string
+  empresa_id: string
+  created_at: string
+  data: string
+  categoria: string
+  descricao: string
+  valor: number
+  meio_transacao: string
+  forma_pagamento: string
+  tipo_movimento: string
+  operador: string
+  venda_id: string | null
+}
+
+export type Entrada = {
+  id: string
+  sku_id: string
+  quantidade: number
+  custo_unitario: number
+  custo_total: number
+  fornecedor: string
+  nota_fiscal: string
+  data_entrada: string
+  validade: string | null
+  tipo_entrada: string
+  created_at: string
+}
+
+export type Saida = {
+  id: string
+  sku_id: string
+  quantidade: number
+  preco_unitario: number
+  custo_total: number
+  destino: string
+  observacao: string
+  data_saida: string
+  tipo_saida: string
+  venda_id: string | null
+  created_at: string
+}
+
+export type Venda = {
+  id: string
+  cupom: string
+  cliente_id: string | null
+  cliente_nome: string
+  subtotal: number
+  desconto: number
+  total: number
+  custo_total: number
+  forma_pagamento: string
+  pagamentos: Array<{ forma: string; valor: number }>
+  status: string
+  operador: string
+  created_at: string
+}
+
+export type Cliente = {
+  id: string
+  nome: string
+  telefone: string
+  email: string
+  cnpj: string
+  endereco: string
+  cidade: string
+  estado: string
+  cep: string
+  observacoes: string
+}
+
+export type Fornecedor = {
+  id: string
+  nome: string
+  cnpj: string
+  telefone: string
+  email: string
+  endereco: string
+  cidade: string
+  observacoes: string
+  ativo: boolean
+}
+
+export type ConfigMercatto = {
+  nome_fantasia?: string
+  cnpj?: string
+  endereco?: string
+  telefone?: string
+  mensagem_cupom?: string
+  impressora?: string
+  largura_cupom?: number
+  balanca_porta?: number
+  balanca_baud?: number
+  fiscal_habilitado?: boolean
+  fiscal_provedor?: string
+  fiscal_chave?: string
+  [key: string]: unknown
+}
+
+export type Dados = {
+  empresa: Record<string, any> | null
+  produtos: Produto[]
+  entradas: Entrada[]
+  saidas: Saida[]
+  vendas: Venda[]
+  lancamentos: Lancamento[]
+  clientes: Cliente[]
+  fornecedores: Fornecedor[]
+  config: ConfigMercatto
+}
+
+export type ItemCarrinho = {
+  id: string
+  nome: string
+  codigo: string
+  quantidade: number
+  preco_unitario: number
+  unidade: string
+  pesavel: boolean
+  subtotal: number
+}
+
+export type Pagamento = { forma: string; valor: number }
+
+export const VAZIO: Dados = {
+  empresa: null,
+  produtos: [],
+  entradas: [],
+  saidas: [],
+  vendas: [],
+  lancamentos: [],
+  clientes: [],
+  fornecedores: [],
+  config: {},
+}

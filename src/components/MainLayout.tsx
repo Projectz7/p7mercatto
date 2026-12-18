@@ -1,0 +1,172 @@
+import { useState } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import {
+  ArrowUpRight, BarChart3, Boxes, ClipboardList, CreditCard, LayoutDashboard,
+  ListChecks, LogOut, Menu, PackagePlus, ShoppingCart, Store, Truck, Users, Wallet, X,
+} from 'lucide-react'
+import { AuthProvider, useAuth } from '../context/AuthContext'
+import { DataProvider, useDados } from '../context/DataContext'
+import { BrandHeader, BrandMark } from './BrandHeader'
+import { Loader } from './ui'
+import { SUPABASE_CONFIGURADO } from '../lib/supabase'
+import { cn } from '../lib/utils'
+
+const NAV = [
+  { grupo: 'Operação', itens: [
+    { to: '/', label: 'Painel', icon: LayoutDashboard, end: true },
+    { to: '/pdv', label: 'PDV — Caixa Registradora', icon: ShoppingCart },
+    { to: '/caixa', label: 'Caixa', icon: Wallet },
+  ] },
+  { grupo: 'Mercadorias', itens: [
+    { to: '/produtos', label: 'Produtos', icon: Boxes },
+    { to: '/estoque', label: 'Estoque', icon: ClipboardList },
+    { to: '/entradas', label: 'Entradas', icon: PackagePlus },
+    { to: '/saidas', label: 'Saídas', icon: ArrowUpRight },
+  ] },
+  { grupo: 'Cadastros', itens: [
+    { to: '/clientes', label: 'Clientes', icon: Users },
+    { to: '/fornecedores', label: 'Fornecedores', icon: Truck },
+  ] },
+  { grupo: 'Gestão', itens: [
+    { to: '/relatorios', label: 'Relatórios', icon: BarChart3 },
+    { to: '/configuracoes', label: 'Configurações', icon: ListChecks },
+  ] },
+]
+
+function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+  return (
+    <div className="flex h-full flex-col gap-6 overflow-y-auto px-4 py-5">
+      <div className="px-2"><BrandHeader /></div>
+      <nav className="flex flex-col gap-5">
+        {NAV.map((g) => (
+          <div key={g.grupo}>
+            <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[.18em] text-slate-600">{g.grupo}</p>
+            <div className="flex flex-col gap-1">
+              {g.itens.map(({ to, label, icon: Icon, end }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={end}
+                  onClick={onNavigate}
+                  className={({ isActive }) =>
+                    cn(
+                      'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all',
+                      isActive
+                        ? 'bg-brand-500/15 text-brand-300 shadow-[inset_2px_0_0_#f97316]'
+                        : 'text-slate-400 hover:bg-white/5 hover:text-slate-100',
+                    )
+                  }
+                >
+                  <Icon className="h-[18px] w-[18px] shrink-0" />
+                  <span className="truncate">{label}</span>
+                </NavLink>
+              ))}
+            </div>
+          </div>
+        ))}
+      </nav>
+      <div className="mt-auto rounded-xl border border-white/10 bg-white/[.03] p-3">
+        <p className="text-[11px] leading-relaxed text-slate-500">
+          Todos os dados são compartilhados com o ecossistema <span className="text-brand-400">P7Store</span>.
+        </p>
+      </div>
+    </div>
+  )
+}
+
+function Conteudo() {
+  const { acesso, carregando, signOut } = useAuth()
+  const { dados, erro } = useDados()
+  const [menu, setMenu] = useState(false)
+  const location = useLocation()
+
+  if (carregando) return <Loader msg="Validando seu acesso..." />
+
+  if (!acesso) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
+        <BrandMark className="h-16 w-16" />
+        <h1 className="text-2xl font-bold text-white">P7Mercatto</h1>
+        <p className="max-w-md text-sm text-slate-400">
+          Este aplicativo não tem tela de login. Acesse pela P7Store para entrar com sua conta ou pelo link enviado pelo gestor.
+        </p>
+        <a className="btn-primary mt-2" href="https://p7store.vercel.app/auth">
+          Abrir P7Store <ArrowUpRight className="h-4 w-4" />
+        </a>
+      </div>
+    )
+  }
+
+  const atual = NAV.flatMap((g) => g.itens).find((i) => i.to === location.pathname)
+  const titulo = atual?.label || 'P7Mercatto'
+
+  return (
+    <div className="min-h-screen lg:flex">
+      <aside className="hidden w-[268px] shrink-0 border-r border-white/10 bg-[#0c0f15]/80 lg:block">
+        <div className="sticky top-0 h-screen"><Sidebar /></div>
+      </aside>
+
+      {menu && (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <div className="absolute inset-0 bg-black/70" onClick={() => setMenu(false)} />
+          <div className="absolute left-0 top-0 h-full w-[280px] border-r border-white/10 bg-[#0c0f15]">
+            <button className="absolute right-3 top-4 z-10 rounded-lg p-2 text-slate-400" onClick={() => setMenu(false)}>
+              <X className="h-5 w-5" />
+            </button>
+            <Sidebar onNavigate={() => setMenu(false)} />
+          </div>
+        </div>
+      )}
+
+      <div className="min-w-0 flex-1">
+        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-white/10 bg-[#090b10]/90 px-4 py-3 backdrop-blur-xl sm:px-6">
+          <button className="rounded-xl p-2 text-slate-300 hover:bg-white/10 lg:hidden" onClick={() => setMenu(true)}>
+            <Menu className="h-5 w-5" />
+          </button>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <Store className="h-4 w-4 text-brand-400" />
+              <span className="truncate text-sm font-semibold text-white">{titulo}</span>
+            </div>
+            <p className="truncate text-[11px] text-slate-500">
+              {dados.empresa?.nome ? String(dados.empresa.nome) : 'Estoque | Vendas | Controle'}
+              {' · '}{acesso.nome}
+            </p>
+          </div>
+          {!SUPABASE_CONFIGURADO && (
+            <span className="hidden rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-300 sm:block">
+              Configure as variáveis do Supabase
+            </span>
+          )}
+          <NavLink to="/pdv" className="btn-primary hidden sm:inline-flex">
+            <CreditCard className="h-4 w-4" /> Novo ponto de venda
+          </NavLink>
+          <button onClick={() => void signOut()} className="rounded-xl border border-white/10 p-2 text-slate-400 hover:bg-white/10 hover:text-white" title="Sair">
+            <LogOut className="h-4 w-4" />
+          </button>
+        </header>
+
+        {erro && (
+          <div className="mx-4 mt-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200 sm:mx-6">
+            {erro}
+          </div>
+        )}
+
+        <main className="mx-auto w-full max-w-[1500px] px-4 py-6 sm:px-6 lg:py-8">
+          <Outlet />
+        </main>
+      </div>
+    </div>
+  )
+}
+
+/** Envolve todo o app: autenticação sem login + dados compartilhados do P7Store. */
+export function MainLayout() {
+  return (
+    <AuthProvider>
+      <DataProvider>
+        <Conteudo />
+      </DataProvider>
+    </AuthProvider>
+  )
+}
