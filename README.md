@@ -2,6 +2,8 @@
 
 App de PDV, estoque e caixa para pequenos mercados e distribuidoras de alimentos, bebidas, gás e frutas — integrado ao ecossistema P7Store.
 
+**Produção:** https://p7mercatto.vercel.app · **Repositório:** https://github.com/Projectz7/p7mercatto
+
 ## Regras de arquitetura
 
 - **Sem login próprio.** Dono/gerente entram por SSO (hash `access_token` enviado pela P7Store); funcionários entram pelo link `/access/:token` validado pela RPC `validar_app_token` com `p_app_id = 'p7mercatto'`.
