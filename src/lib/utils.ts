@@ -27,7 +27,16 @@ export const dataHoraBR = (v: unknown): string => {
   return d.toLocaleString('pt-BR')
 }
 
-export const hojeISO = (): string => new Date().toISOString().slice(0, 10)
+/** Data AAAA-MM-DD no fuso do aparelho (Brasília), não em UTC. */
+export function diaLocal(v: unknown = new Date()): string {
+  const d = v instanceof Date ? v : new Date(String(v ?? ''))
+  if (Number.isNaN(d.getTime())) return ''
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const dia = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${m}-${dia}`
+}
+
+export const hojeISO = (): string => diaLocal(new Date())
 
 export const uid = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto

@@ -2,19 +2,19 @@ import { Link } from 'react-router-dom'
 import { ArrowRight, ArrowUpRight, PackagePlus, ShoppingCart, TriangleAlert } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useDados } from '../context/DataContext'
-import { estoqueBaixo, lucroVenda, porDia, saldoCaixa, venceEmBreve } from '../lib/calc'
-import { dataHoraBR, money, qtd } from '../lib/utils'
+import { doPDV, estoqueBaixo, lucroVenda, porDia, saldoCaixa, venceEmBreve } from '../lib/calc'
+import { dataHoraBR, diaLocal, hojeISO, money, qtd } from '../lib/utils'
 import { Badge, Button, Card, CardBody, CardHeader, Empty, Kpi, PageHeader } from '../components/ui'
 
 export function DashboardPage() {
   const { dados, carregando } = useDados()
-  const hoje = new Date().toISOString().slice(0, 10)
-  const vendasHoje = dados.vendas.filter((v) => v.status !== 'cancelada' && String(v.created_at).slice(0, 10) === hoje)
+  const hoje = hojeISO()
+  const vendasHoje = dados.vendas.filter((v) => v.status !== 'cancelada' && diaLocal(v.created_at) === hoje)
   const faturamento = vendasHoje.reduce((s, v) => s + v.total, 0)
   const lucro = vendasHoje.reduce((s, v) => s + lucroVenda(v), 0)
   const baixos = dados.produtos.filter(estoqueBaixo)
   const vencendo = dados.produtos.filter((p) => venceEmBreve(p))
-  const lancamentosHoje = dados.lancamentos.filter((l) => String(l.created_at).slice(0, 10) === hoje)
+  const lancamentosHoje = dados.lancamentos.filter((l) => doPDV(l) && diaLocal(l.created_at) === hoje)
   const serie = porDia(dados.vendas.filter((v) => v.status !== 'cancelada'), 7)
 
   return (

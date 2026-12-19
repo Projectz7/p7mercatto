@@ -13,12 +13,30 @@ export type CupomDados = {
   data: string
   empresa: { nome?: string; cnpj?: string; endereco?: string; telefone?: string }
   cliente?: string
+  operador?: string
   itens: CupomItem[]
   subtotal: number
   desconto: number
   total: number
   pagamentos: Array<{ forma: string; valor: number }>
+  troco?: number
   mensagem?: string
+}
+
+/** Dados da empresa no cupom: o que foi personalizado no Mercatto, senão o cadastro da P7Store. */
+export function empresaDoCupom(
+  empresa: Record<string, any> | null | undefined,
+  cfg: Record<string, any> | null | undefined,
+): CupomDados['empresa'] {
+  const e = empresa || {}
+  const c = cfg || {}
+  const pick = (a: unknown, b: unknown) => String((typeof a === 'string' && a.trim()) ? a : (b ?? '')).trim()
+  return {
+    nome: pick(c.nome_fantasia, e.nome) || 'P7Mercatto',
+    cnpj: pick(c.cnpj, e.cnpj),
+    endereco: pick(c.endereco, e.endereco),
+    telefone: pick(c.telefone, e.telefone),
+  }
 }
 
 const limpar = (s: unknown): string =>
@@ -47,6 +65,7 @@ export function textoCupom(d: CupomDados, largura = 32): string {
   linhas.push(`CUPOM: ${limpar(d.cupom)}`)
   linhas.push(limpar(d.data))
   if (d.cliente) linhas.push(`CLIENTE: ${limpar(d.cliente).slice(0, largura - 9)}`)
+  if (d.operador) linhas.push(`OPERADOR: ${limpar(d.operador).slice(0, largura - 10)}`)
   linhas.push(L)
   for (const i of d.itens) {
     linhas.push(linhaDupla(`${limpar(i.nome).slice(0, 22)}`, money(i.subtotal), largura))
@@ -59,6 +78,7 @@ export function textoCupom(d: CupomDados, largura = 32): string {
   if (d.pagamentos.length) {
     for (const p of d.pagamentos) linhas.push(linhaDupla(limpar(p.forma), `R$ ${money(p.valor)}`, largura))
   }
+  if ((d.troco || 0) > 0) linhas.push(linhaDupla('TROCO', `R$ ${money(d.troco || 0)}`, largura))
   linhas.push(L)
   linhas.push(centralizar(limpar(d.mensagem || 'Obrigado pela preferencia!'), largura))
   linhas.push(centralizar('P7Mercatto - Estoque | Vendas | Controle', largura))
@@ -73,14 +93,15 @@ function centralizar(s: string, largura: number): string {
   return ' '.repeat(esp) + t
 }
 
-/** ESC/POS: initializes, center header, prints ASCII text, cuts paper. */
-export function gerarEscPos(d: CupomDados): Uint8Array {
+/** ESC/POS: initializes, center header, prints ASCII text, cuts paper. Opcional: abre a gaveta de dinheiro. */
+export function gerarEscPos(d: CupomDados, opcoes: { abrirGaveta?: boolean } = {}): Uint8Array {
   const encoder = new TextEncoder()
   const bytes: number[] = []
   const cmd = (...b: number[]) => bytes.push(...b)
   const txt = (s: string) => bytes.push(...encoder.encode(s + '\n'))
 
   cmd(0x1b, 0x40) // ESC @
+  if (opcoes.abrirGaveta) cmd(0x1b, 0x70, 0x00, 0x19, 0xfa) // ESC p 0: pulso para abrir a gaveta
   cmd(0x1b, 0x61, 0x01) // center
   cmd(0x1d, 0x21, 0x11) // double size
   txt(limpar(d.empresa?.nome || 'P7Mercatto').toUpperCase())
@@ -177,6 +198,7 @@ export function imprimirNavegador(d: CupomDados): void {
     <div class="line"></div>
     <div class="row"><span>CUPOM ${escape(d.cupom)}</span><span>${escape(d.data)}</span></div>
     ${d.cliente ? `<div class="small">Cliente: ${escape(d.cliente)}</div>` : ''}
+    ${d.operador ? `<div class="small">Operador: ${escape(d.operador)}</div>` : ''}
     <div class="line"></div>
     ${d.itens.map((i) => `<div class="row"><span>${escape(i.nome)}<br><span class="small">${money(i.quantidade)} ${escape(i.unidade)} x ${money(i.precoUnitario)}</span></span><span>${money(i.subtotal)}</span></div>`).join('')}
     <div class="line"></div>
@@ -184,6 +206,7 @@ export function imprimirNavegador(d: CupomDados): void {
     ${d.desconto > 0 ? `<div class="row"><span>Desconto</span><span>- ${money(d.desconto)}</span></div>` : ''}
     <div class="row total"><span>TOTAL</span><span>R$ ${money(d.total)}</span></div>
     ${d.pagamentos.map((p) => `<div class="row small"><span>${escape(p.forma)}</span><span>R$ ${money(p.valor)}</span></div>`).join('')}
+    ${(d.troco || 0) > 0 ? `<div class="row small"><span>Troco</span><span>R$ ${money(d.troco || 0)}</span></div>` : ''}
     <div class="line"></div><div class="c">${escape(d.mensagem || 'Obrigado pela preferencia!')}</div>
     <div class="c small">P7Mercatto - Estoque | Vendas | Controle</div><br><br>
     <script>window.onload=function(){setTimeout(function(){window.print()},250)}</script>

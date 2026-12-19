@@ -1,5 +1,5 @@
 import type { Dados, Lancamento, Produto, Venda } from '../types'
-import { array, num, texto } from './utils'
+import { array, diaLocal, num, texto } from './utils'
 import type { ItemCarrinho } from '../types'
 
 const n = (v: unknown) => num(v)
@@ -127,6 +127,11 @@ export function lucroVenda(v: Venda): number {
   return v.status === 'cancelada' ? 0 : v.total - v.custo_total
 }
 
+/** Movimentos gravados pelo PDV (vendas, suprimento, sangria, fechamento). Lançamentos do DiGest não têm tipo_movimento. */
+export function doPDV(l: Lancamento): boolean {
+  return ['entrada', 'saida', 'fechamento'].includes(String(l.tipo_movimento || ''))
+}
+
 export function saldoCaixa(lancamentos: Lancamento[]): number {
   return lancamentos
     .filter((l) => l.tipo_movimento !== 'fechamento')
@@ -139,8 +144,8 @@ export function porDia(vendas: Venda[], dias = 7) {
     const d = new Date()
     d.setHours(12, 0, 0, 0)
     d.setDate(d.getDate() - i)
-    const chave = d.toISOString().slice(0, 10)
-    const doDia = vendas.filter((v) => v.status !== 'cancelada' && texto(v.created_at, 10) === chave)
+    const chave = diaLocal(d)
+    const doDia = vendas.filter((v) => v.status !== 'cancelada' && diaLocal(v.created_at) === chave)
     out.push({
       dia: d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }),
       total: doDia.reduce((s, v) => s + v.total, 0),

@@ -27,10 +27,10 @@ Aplicar em ordem no projeto Supabase do P7Store:
 
 1. `supabase/migrations/20261217_p7mercatto_schema.sql`
 2. `supabase/migrations/20261217b_p7mercatto_rpcs.sql`
-3. `supabase/migrations/20261217c_p7mercatto_acesso.sql`
-4. `supabase/migrations/20261217d_p7mercatto_inventario.sql`
+3. `supabase/migrations/20261217d_p7mercatto_inventario.sql`
+4. `supabase/migrations/20261219_p7mercatto_fase2.sql` (papel de gerente, cupom por empresa, estorno, fechamento no dia de Brasília)
 
-A terceira migration registra o app no trial, libera o `p7mercatto` em todos os perfis e adiciona o app à lista da loja. A quarta adiciona a RPC de ajuste de inventário.
+**Não aplicar** `20261217c_p7mercatto_acesso.sql`: a liberação de apps para empresas e perfis é feita somente pela conta ADM da P7Store.
 
 ## Módulos
 

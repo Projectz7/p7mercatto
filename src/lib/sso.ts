@@ -1,4 +1,5 @@
-import { supabase } from './supabase'
+import { setEmpresaToken, supabase } from './supabase'
+import { limparSessao } from './session'
 
 /** Login por hash recebido da P7Store — este app nunca abre tela de login. */
 export async function ssoHashLogin(): Promise<void> {
@@ -8,6 +9,9 @@ export async function ssoHashLogin(): Promise<void> {
   const accessToken = params.get('access_token')
   if (!accessToken) return
   const refreshToken = params.get('refresh_token') || ''
+  // Gestor entrou agora pela P7Store: descarta o acesso de funcionário que estava neste navegador.
+  limparSessao()
+  setEmpresaToken(null)
   const expiresIn = Number(params.get('expires_in')) || 3600
   try {
     await supabase.auth.setSession({

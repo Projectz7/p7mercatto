@@ -8,7 +8,8 @@ import { useAuth } from '../context/AuthContext'
 import { api } from '../lib/data'
 import { itemCarrinho, totalCarrinho } from '../lib/calc'
 import { conectarBalanca, desconectarBalanca, serialDisponivel } from '../lib/balanca'
-import { baixarTxt, gerarEscPos, imprimirBluetooth, imprimirNavegador, imprimirWebUSB, type CupomDados } from '../lib/cupom'
+import { baixarTxt, empresaDoCupom, gerarEscPos, imprimirBluetooth, imprimirNavegador, imprimirWebUSB, type CupomDados } from '../lib/cupom'
+import { lerEtiqueta, mesmoCodigo } from '../lib/etiqueta'
 import { emitirCupomFiscal, fiscalConfigurada, type ResultadoFiscal } from '../lib/fiscal'
 import { dataHoraBR, money, num, qtd } from '../lib/utils'
 import type { ItemCarrinho, Pagamento, Venda } from '../types'
@@ -22,7 +23,21 @@ const FORMAS = [
   { id: 'fiado', label: 'Fiado', icon: HandCoins },
 ]
 
-type Ultima = (Venda & { itens: ItemCarrinho[] }) | null
+type Ultima = (Venda & { itens: ItemCarrinho[]; recebido: Pagamento[]; troco: number }) | null
+
+/** Tira o troco do valor lançado no caixa: primeiro do dinheiro, depois da última forma. */
+function pagamentosParaCaixa(lista: Pagamento[], total: number): Pagamento[] {
+  const copia = lista.map((p) => ({ forma: p.forma, valor: num(p.valor) })).filter((p) => p.valor > 0)
+  let sobra = copia.reduce((s, p) => s + p.valor, 0) - total
+  const ordem = [...copia.keys()].sort((a, b) => Number(copia[b].forma === 'dinheiro') - Number(copia[a].forma === 'dinheiro') || b - a)
+  for (const i of ordem) {
+    if (sobra <= 0.004) break
+    const tira = Math.min(copia[i].valor, sobra)
+    copia[i].valor = Number((copia[i].valor - tira).toFixed(2))
+    sobra = Number((sobra - tira).toFixed(2))
+  }
+  return copia.filter((p) => p.valor > 0)
+}
 
 export function PDVPage() {
   const { dados, executar, carregando } = useDados()
@@ -44,6 +59,7 @@ export function PDVPage() {
   const cfg = dados.config || {}
   const tipoImpressora = String(cfg.impressora || 'navegador')
   const mensagem = String(cfg.mensagem_cupom || 'Obrigado pela preferência!')
+  const abrirGaveta = cfg.abrir_gaveta === true
 
   useEffect(() => () => { void desconectarBalanca() }, [])
 
@@ -63,8 +79,7 @@ export function PDVPage() {
   function adicionar(id: string, quantidade?: number) {
     const p = dados.produtos.find((x) => x.id === id)
     if (!p) return
-    let q = quantidade ?? 1
-    if (p.pesavel && peso != null && peso > 0) q = peso
+    let q = quantidade ?? (p.pesavel && peso != null && peso > 0 ? peso : 1)
     if (q <= 0) q = 1
     if (p.quantidade_sistema < q) {
       window.alert(`Estoque insuficiente: ${p.nome} (saldo ${qtd(p.quantidade_sistema)}).`)
@@ -90,8 +105,18 @@ export function PDVPage() {
     const exato = dados.produtos.find((p) =>
       [p.codigo_barras, p.codigo].some((c) => c && c.toLowerCase() === t),
     )
-    if (exato) adicionar(exato.id)
-    else if (produtos.length === 1) adicionar(produtos[0].id)
+    if (exato) { adicionar(exato.id); return }
+    const etiqueta = lerEtiqueta(busca, cfg)
+    if (etiqueta) {
+      const candidatos = dados.produtos.filter((p) => mesmoCodigo(p.codigo, etiqueta.codigo) || mesmoCodigo(p.codigo_barras, etiqueta.codigo))
+      const p = candidatos.find((x) => x.pesavel) || candidatos[0]
+      if (!p) { window.alert(`Etiqueta de balança: produto de código ${etiqueta.codigo} não encontrado.`); return }
+      if (etiqueta.tipo === 'peso') { adicionar(p.id, etiqueta.valor); return }
+      if (!p.preco_venda) { window.alert(`${p.nome} está sem preço de venda.`); return }
+      adicionar(p.id, Number((etiqueta.valor / p.preco_venda).toFixed(3)))
+      return
+    }
+    if (produtos.length === 1) adicionar(produtos[0].id)
   }
 
   function alterarQtd(idx: number, valor: string) {
@@ -113,21 +138,33 @@ export function PDVPage() {
   async function finalizar() {
     if (itens.length === 0) { window.alert('Adicione itens ao carrinho.'); return }
     if (total <= 0) { window.alert('Total inválido.'); return }
+    if (pagamentos.length > 0 && pago + 0.004 < total) { window.alert(`Falta receber ${money(total - pago)}.`); return }
+    const recebido = pagamentos.length ? pagamentos.map((p) => ({ forma: p.forma, valor: num(p.valor) })) : [{ forma: 'dinheiro', valor: total }]
+    const paraCaixa = pagamentosParaCaixa(recebido, total)
+    const trocoVenda = Math.max(0, Number((recebido.reduce((s, p) => s + p.valor, 0) - total).toFixed(2)))
     setSalvando(true)
     setResultadoFiscal(null)
     const carrinho = itens.map((i) => ({
       id: i.id, quantidade: i.quantidade, preco_unitario: i.preco_unitario,
       unidade: i.unidade, peso: i.pesavel ? i.quantidade : null,
     }))
-    const ok = await executar(() => api.finalizarVenda(acesso!.empresaId, carrinho, pagamentos.length ? pagamentos : [{ forma: 'dinheiro', valor: total }], {
-      clienteId, clienteNome, desconto: num(desconto), operador: acesso!.nome,
-    }))
+    let resultado: { id: string; cupom: string; total: number; subtotal: number; desconto: number } | null = null
+    const ok = await executar(async () => {
+      resultado = await api.finalizarVenda(acesso!.empresaId, carrinho, paraCaixa, {
+        clienteId, clienteNome, desconto: num(desconto), operador: acesso!.nome,
+      })
+    })
     setSalvando(false)
-    if (!ok) return
-    // Recarrega para pegar a venda recém-criada.
-    const atualizado = await api.carregar(acesso!.empresaId).catch(() => null)
-    const criada = atualizado?.vendas.find((v) => v.total === total && !ultima) || atualizado?.vendas[0]
-    const vendaFinal = criada ? { ...criada, itens: [...itens] } : null
+    if (!ok || !resultado) return
+    // Usa a venda devolvida pelo banco (nunca "adivinha" pela lista).
+    const r = resultado as { id: string; cupom: string; total: number; subtotal: number; desconto: number }
+    const vendaFinal: NonNullable<Ultima> = {
+      id: r.id, cupom: r.cupom, cliente_id: clienteId || null, cliente_nome: clienteNome,
+      subtotal: num(r.subtotal), desconto: num(r.desconto), total: num(r.total), custo_total: 0,
+      forma_pagamento: paraCaixa[0]?.forma || 'dinheiro', pagamentos: paraCaixa, status: 'concluida',
+      operador: acesso!.nome, created_at: new Date().toISOString(),
+      itens: [...itens], recebido, troco: trocoVenda,
+    }
     setUltima(vendaFinal)
     setItens([]); setPagamentos([]); setDesconto('0'); setClienteId(''); setClienteNome(''); setBusca('')
 
@@ -142,11 +179,13 @@ export function PDVPage() {
     return {
       cupom: v.cupom,
       data: dataHoraBR(v.created_at || new Date().toISOString()),
-      empresa: { nome: String(dados.empresa?.nome || 'P7Mercatto'), cnpj: String(dados.empresa?.cnpj || ''), endereco: String(dados.empresa?.endereco || ''), telefone: String(dados.empresa?.telefone || '') },
+      empresa: empresaDoCupom(dados.empresa, cfg),
       cliente: v.cliente_nome || undefined,
+      operador: v.operador || undefined,
       itens: v.itens.map((i) => ({ nome: i.nome, quantidade: i.quantidade, unidade: i.unidade, precoUnitario: i.preco_unitario, subtotal: i.subtotal })),
       subtotal: v.subtotal, desconto: v.desconto, total: v.total,
-      pagamentos: v.pagamentos.length ? v.pagamentos : [{ forma: v.forma_pagamento, valor: v.total }],
+      pagamentos: v.recebido?.length ? v.recebido : v.pagamentos.length ? v.pagamentos : [{ forma: v.forma_pagamento, valor: v.total }],
+      troco: v.troco || 0,
       mensagem,
     }
   }
@@ -158,7 +197,9 @@ export function PDVPage() {
       if (tipoImpressora === 'webusb') {
         const vid = parseInt(String(cfg.vendor_id || ''), 16)
         const pid = parseInt(String(cfg.product_id || ''), 16)
-        await imprimirWebUSB(gerarEscPos(cupom), Number.isFinite(vid) ? vid : undefined, Number.isFinite(pid) ? pid : undefined)
+        await imprimirWebUSB(gerarEscPos(cupom, { abrirGaveta }), Number.isFinite(vid) ? vid : undefined, Number.isFinite(pid) ? pid : undefined)
+      } else if (tipoImpressora === 'bluetooth') {
+        await imprimirBluetooth(gerarEscPos(cupom, { abrirGaveta }))
       } else if (tipoImpressora === 'txt') {
         baixarTxt(cupom)
       } else {
@@ -172,7 +213,7 @@ export function PDVPage() {
   async function imprimirBluetoothCupom(v: NonNullable<Ultima>) {
     setErroImpressao('')
     try {
-      await imprimirBluetooth(gerarEscPos(dadosCupom(v)))
+      await imprimirBluetooth(gerarEscPos(dadosCupom(v), { abrirGaveta }))
     } catch (e: any) {
       setErroImpressao(e?.message || 'Falha na impressão Bluetooth.')
     }
@@ -306,6 +347,7 @@ export function PDVPage() {
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400"><Smartphone className="h-7 w-7" /></div>
           <div><p className="text-xs uppercase tracking-wider text-slate-500">Cupom</p><p className="text-2xl font-bold text-white">{ultima.cupom}</p></div>
           <p className="text-sm text-slate-400">Total: <span className="money text-brand-400">{money(ultima.total)}</span></p>
+          {ultima.troco > 0 && <p className="text-lg font-semibold text-emerald-300">Troco: <span className="money">{money(ultima.troco)}</span></p>}
           {erroImpressao && <p className="text-xs text-red-300">{erroImpressao}</p>}
           {resultadoFiscal && (
             <div className={`rounded-xl border px-3 py-2 text-xs ${resultadoFiscal.ok ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200' : 'border-amber-500/30 bg-amber-500/10 text-amber-200'}`}>

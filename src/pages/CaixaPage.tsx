@@ -3,8 +3,8 @@ import { ArrowDownLeft, ArrowUpRight, CreditCard, LockKeyhole, Plus, Wallet } fr
 import { useDados } from '../context/DataContext'
 import { useAuth } from '../context/AuthContext'
 import { api } from '../lib/data'
-import { saldoCaixa } from '../lib/calc'
-import { dataHoraBR, money, num } from '../lib/utils'
+import { doPDV, saldoCaixa } from '../lib/calc'
+import { dataHoraBR, diaLocal, hojeISO, money, num } from '../lib/utils'
 import { Badge, Button, Card, CardBody, CardHeader, Empty, Input, Kpi, Label, Modal, PageHeader, Select } from '../components/ui'
 
 const FORMAS = ['dinheiro', 'pix', 'credito', 'debito', 'fiado', 'banco']
@@ -18,15 +18,26 @@ export function CaixaPage() {
   const [descricao, setDescricao] = useState('')
   const [salvando, setSalvando] = useState(false)
 
-  const hoje = new Date().toISOString().slice(0, 10)
-  const lancamentos = useMemo(
-    () => [...dados.lancamentos].filter((l) => String(l.created_at || '').slice(0, 10) === hoje).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))),
+  const hoje = hojeISO()
+  const gerente = acesso?.isGerente === true
+  const eu = acesso?.nome || ''
+  // Operador comum vê o próprio caixa; dono/gerente escolhe um operador ou vê todos.
+  const [operador, setOperador] = useState('')
+  const filtroOperador = gerente ? operador : eu
+  const doOperador = (nome: string) => !filtroOperador || nome === filtroOperador
+  const operadores = useMemo(
+    () => [...new Set(dados.lancamentos.filter((l) => doPDV(l) && diaLocal(l.created_at) === hoje).map((l) => l.operador).filter(Boolean))].sort(),
     [dados.lancamentos, hoje],
+  )
+  const lancamentos = useMemo(
+    () => [...dados.lancamentos].filter((l) => doPDV(l) && diaLocal(l.created_at) === hoje && doOperador(l.operador)).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dados.lancamentos, hoje, filtroOperador],
   )
 
   const entradas = lancamentos.filter((l) => num(l.valor) > 0 && l.tipo_movimento !== 'fechamento').reduce((s, l) => s + num(l.valor), 0)
   const saidas = lancamentos.filter((l) => num(l.valor) < 0).reduce((s, l) => s + Math.abs(num(l.valor)), 0)
-  const vendasHoje = dados.vendas.filter((v) => v.status !== 'cancelada' && String(v.created_at).slice(0, 10) === hoje)
+  const vendasHoje = dados.vendas.filter((v) => v.status !== 'cancelada' && diaLocal(v.created_at) === hoje && doOperador(v.operador))
   const recebidoVendas = vendasHoje.reduce((s, v) => s + v.total, 0)
   const ticket = vendasHoje.length ? recebidoVendas / vendasHoje.length : 0
 
@@ -54,11 +65,17 @@ export function CaixaPage() {
 
   return (
     <>
-      <PageHeader titulo="Caixa" sub={`Movimentações de ${dataHoraBR(hoje).split(' ')[0]} · saldo em tempo real`} acao={
+      <PageHeader titulo="Caixa" sub={`Movimentações do PDV em ${new Date().toLocaleDateString('pt-BR')} · saldo em tempo real`} acao={
         <div className="flex flex-wrap gap-2">
+          {gerente ? (
+            <Select className="w-48" value={operador} onChange={(e) => setOperador(e.target.value)}>
+              <option value="">Todos os operadores</option>
+              {operadores.map((o) => <option key={o} value={o}>{o}</option>)}
+            </Select>
+          ) : <Badge tone="blue">Operador: {eu}</Badge>}
           <Button onClick={() => abrir('entrada')}><Plus className="h-4 w-4" /> Suprimento</Button>
           <Button onClick={() => abrir('saida')}><ArrowUpRight className="h-4 w-4" /> Sangria</Button>
-          <Button variant="primary" onClick={() => void executar(() => api.fecharCaixa(acesso!.empresaId, acesso!.nome))}><LockKeyhole className="h-4 w-4" /> Fechar caixa</Button>
+          {gerente && <Button variant="primary" onClick={() => void executar(() => api.fecharCaixa(acesso!.empresaId, acesso!.nome))}><LockKeyhole className="h-4 w-4" /> Fechar caixa</Button>}
         </div>
       } />
 

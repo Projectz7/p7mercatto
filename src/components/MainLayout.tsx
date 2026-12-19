@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
   ArrowUpRight, BarChart3, Boxes, ClipboardList, CreditCard, LayoutDashboard,
-  ListChecks, LogOut, Menu, PackagePlus, ShoppingCart, Store, Truck, Users, Wallet, X,
+  ListChecks, LogOut, Menu, PackagePlus, ShoppingCart, Truck, Users, Wallet, X,
 } from 'lucide-react'
 import { AuthProvider, useAuth } from '../context/AuthContext'
 import { DataProvider, useDados } from '../context/DataContext'
-import { BrandHeader, BrandMark } from './BrandHeader'
+import { BrandMark } from './BrandHeader'
+import { EmpresaBrand, EmpresaMark } from './EmpresaBrand'
 import { Loader } from './ui'
 import { SUPABASE_CONFIGURADO } from '../lib/supabase'
 import { cn } from '../lib/utils'
@@ -33,16 +34,20 @@ const NAV = [
   ] },
 ]
 
+const SO_GERENTE = new Set(['/configuracoes'])
+
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+  const { acesso } = useAuth()
+  const podeVer = (to: string) => acesso?.isGerente === true || !SO_GERENTE.has(to)
   return (
     <div className="flex h-full flex-col gap-6 overflow-y-auto px-4 py-5">
-      <div className="px-2"><BrandHeader /></div>
+      <div className="px-2"><EmpresaBrand /></div>
       <nav className="flex flex-col gap-5">
         {NAV.map((g) => (
           <div key={g.grupo}>
             <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[.18em] text-slate-600">{g.grupo}</p>
             <div className="flex flex-col gap-1">
-              {g.itens.map(({ to, label, icon: Icon, end }) => (
+              {g.itens.filter((i) => podeVer(i.to)).map(({ to, label, icon: Icon, end }) => (
                 <NavLink
                   key={to}
                   to={to}
@@ -69,6 +74,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         <p className="text-[11px] leading-relaxed text-slate-500">
           Todos os dados são compartilhados com o ecossistema <span className="text-brand-400">P7Store</span>.
         </p>
+        <p className="mt-1 text-[10px] uppercase tracking-[.16em] text-slate-600">Sistema P7Mercatto</p>
       </div>
     </div>
   )
@@ -125,7 +131,7 @@ function Conteudo() {
           </button>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <Store className="h-4 w-4 text-brand-400" />
+              <EmpresaMark className="h-6 w-6 rounded-md text-[10px] shadow-none" />
               <span className="truncate text-sm font-semibold text-white">{titulo}</span>
             </div>
             <p className="truncate text-[11px] text-slate-500">

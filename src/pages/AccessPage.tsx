@@ -34,6 +34,8 @@ export function AccessPage() {
           setErro('Empresa inválida no link.')
           return
         }
+        // Máquina compartilhada: quem entrou por último é o operador. Encerra a sessão de gestor deste navegador.
+        try { await supabase.auth.signOut({ scope: 'local' }) } catch { /* ignore */ }
         salvarSessao({
           id: String(row.id || ''),
           nome: String(row.nome || ''),

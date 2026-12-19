@@ -52,7 +52,7 @@ export function EstoquePage() {
         <div className="flex flex-wrap gap-2">
           <Link to="/entradas" className="btn-ghost"><PackagePlus className="h-4 w-4" /> Entrada</Link>
           <Link to="/saidas" className="btn-ghost"><ArrowUpRight className="h-4 w-4" /> Saída</Link>
-          <Button variant="primary" onClick={() => setAbrindo(true)}><ClipboardCheck className="h-4 w-4" /> Contar estoque</Button>
+          {acesso?.isGerente && <Button variant="primary" onClick={() => setAbrindo(true)}><ClipboardCheck className="h-4 w-4" /> Contar estoque</Button>}
         </div>
       } />
 

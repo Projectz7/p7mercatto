@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, LoaderCircle, Printer, Save, Scale, ShieldCheck, Store, Wifi } from 'lucide-react'
+import { ArrowUpRight, Barcode, CheckCircle2, LoaderCircle, Lock, Printer, Save, Scale, ShieldCheck, Store, Wifi } from 'lucide-react'
 import { useDados } from '../context/DataContext'
 import { useAuth } from '../context/AuthContext'
 import { api } from '../lib/data'
 import { SUPABASE_CONFIGURADO } from '../lib/supabase'
-import { baixarTxt, gerarEscPos, imprimirBluetooth, imprimirNavegador, imprimirWebUSB, type CupomDados } from '../lib/cupom'
+import { baixarTxt, empresaDoCupom, gerarEscPos, imprimirBluetooth, imprimirNavegador, imprimirWebUSB, type CupomDados } from '../lib/cupom'
 import { conectarBalanca, desconectarBalanca, serialDisponivel } from '../lib/balanca'
 import { fiscalConfigurada } from '../lib/fiscal'
 import { EmDesenvolvimento } from '../components/EmDesenvolvimento'
 import { Badge, Button, Card, CardBody, CardHeader, Input, Label, PageHeader, Select } from '../components/ui'
 import { num } from '../lib/utils'
+
+const EMPRESA_P7STORE_URL = 'https://p7store.vercel.app/settings'
 
 export function ConfiguracoesPage() {
   const { dados, executar } = useDados()
@@ -30,10 +32,13 @@ export function ConfiguracoesPage() {
     if (ok) setMensagem('Configurações salvas no mesmo banco do P7Store.')
   }
 
+  const empresa = dados.empresa || {}
+  const logo = typeof empresa.logo_url === 'string' && /^https:\/\//.test(empresa.logo_url) ? empresa.logo_url : ''
+
   const cupomTeste: CupomDados = {
     cupom: 'P7M-TESTE',
     data: new Date().toLocaleString('pt-BR'),
-    empresa: { nome: String(form.nome_fantasia || 'P7Mercatto'), cnpj: String(form.cnpj || ''), endereco: String(form.endereco || ''), telefone: String(form.telefone || '') },
+    empresa: empresaDoCupom(dados.empresa, form),
     itens: [{ nome: 'Produto de teste', quantidade: 2, unidade: 'UN', precoUnitario: 5, subtotal: 10 }],
     subtotal: 10, desconto: 0, total: 10,
     pagamentos: [{ forma: 'dinheiro', valor: 10 }],
@@ -45,9 +50,9 @@ export function ConfiguracoesPage() {
     try {
       const tipo = String(form.impressora || 'navegador')
       if (tipo === 'webusb') {
-        await imprimirWebUSB(gerarEscPos(cupomTeste), parseInt(String(form.vendor_id || ''), 16) || undefined, parseInt(String(form.product_id || ''), 16) || undefined)
+        await imprimirWebUSB(gerarEscPos(cupomTeste, { abrirGaveta: form.abrir_gaveta === true }), parseInt(String(form.vendor_id || ''), 16) || undefined, parseInt(String(form.product_id || ''), 16) || undefined)
       } else if (tipo === 'bluetooth') {
-        await imprimirBluetooth(gerarEscPos(cupomTeste))
+        await imprimirBluetooth(gerarEscPos(cupomTeste, { abrirGaveta: form.abrir_gaveta === true }))
       } else if (tipo === 'txt') {
         baixarTxt(cupomTeste)
       } else {
@@ -69,6 +74,18 @@ export function ConfiguracoesPage() {
     }
   }
 
+  if (!acesso?.isGerente) {
+    return (
+      <>
+        <PageHeader titulo="Configurações" sub="Empresa, impressora, balança e integrações" />
+        <Card><CardBody className="flex flex-col items-center gap-3 py-14 text-center">
+          <Lock className="h-8 w-8 text-slate-500" />
+          <p className="text-sm text-slate-300">Só o dono ou um gerente pode mudar as configurações.</p>
+        </CardBody></Card>
+      </>
+    )
+  }
+
   return (
     <>
       <PageHeader titulo="Configurações" sub="Empresa, impressora, balança e integrações" acao={<Button variant="primary" disabled={salvando} onClick={() => void salvar()}>{salvando ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Salvar configurações</Button>} />
@@ -76,13 +93,25 @@ export function ConfiguracoesPage() {
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Card>
-          <CardHeader titulo="Dados da empresa" sub="Aparecem no cabeçalho do cupom" />
-          <CardBody className="space-y-3">
-            <div><Label>Nome fantasia</Label><Input value={form.nome_fantasia || ''} onChange={(e) => set('nome_fantasia', e.target.value)} placeholder="Mercado do Bairro" /></div>
-            <div><Label>CNPJ</Label><Input value={form.cnpj || ''} onChange={(e) => set('cnpj', e.target.value)} placeholder="00.000.000/0001-00" /></div>
-            <div><Label>Endereço</Label><Input value={form.endereco || ''} onChange={(e) => set('endereco', e.target.value)} /></div>
-            <div><Label>Telefone</Label><Input value={form.telefone || ''} onChange={(e) => set('telefone', e.target.value)} /></div>
-            <div><Label>Mensagem do cupom</Label><Input value={form.mensagem_cupom || ''} onChange={(e) => set('mensagem_cupom', e.target.value)} /></div>
+          <CardHeader titulo="Dados da empresa" sub="Vêm do cadastro da empresa na P7Store" acao={
+            <a className="btn-ghost !px-3 !py-1.5 text-xs" href={EMPRESA_P7STORE_URL} target="_blank" rel="noreferrer">Editar na P7Store <ArrowUpRight className="h-3.5 w-3.5" /></a>
+          } />
+          <CardBody className="space-y-4">
+            <div className="flex items-start gap-3 rounded-xl border border-white/10 bg-white/[.03] p-3">
+              {logo ? <img src={logo} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" /> : <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-white/5 text-slate-500"><Store className="h-5 w-5" /></div>}
+              <div className="min-w-0 space-y-0.5 text-sm">
+                <p className="truncate font-semibold text-white">{String(empresa.nome || 'Empresa sem nome')}</p>
+                <p className="text-xs text-slate-400">CNPJ: {String(empresa.cnpj || '—')}</p>
+                <p className="text-xs text-slate-400">Telefone: {String(empresa.telefone || '—')}</p>
+                <p className="text-xs text-slate-400">Endereço: {String(empresa.endereco || '—')}</p>
+              </div>
+            </div>
+            <p className="text-[11px] leading-relaxed text-slate-500">Para mudar estes dados em todos os apps, edite na P7Store. Abaixo você pode, se quiser, usar outro texto só no cupom do Mercatto (deixe vazio para usar o cadastro).</p>
+            <div><Label>Nome no cupom</Label><Input value={form.nome_fantasia || ''} onChange={(e) => set('nome_fantasia', e.target.value)} placeholder={String(empresa.nome || 'Mercado do Bairro')} /></div>
+            <div><Label>CNPJ no cupom</Label><Input value={form.cnpj || ''} onChange={(e) => set('cnpj', e.target.value)} placeholder={String(empresa.cnpj || '00.000.000/0001-00')} /></div>
+            <div><Label>Endereço no cupom</Label><Input value={form.endereco || ''} onChange={(e) => set('endereco', e.target.value)} placeholder={String(empresa.endereco || '')} /></div>
+            <div><Label>Telefone no cupom</Label><Input value={form.telefone || ''} onChange={(e) => set('telefone', e.target.value)} placeholder={String(empresa.telefone || '')} /></div>
+            <div><Label>Mensagem do cupom</Label><Input value={form.mensagem_cupom || ''} onChange={(e) => set('mensagem_cupom', e.target.value)} placeholder="Obrigado pela preferência!" /></div>
           </CardBody>
         </Card>
 
@@ -99,6 +128,8 @@ export function ConfiguracoesPage() {
               <div><Label>Vendor ID (hex)</Label><Input value={form.vendor_id || ''} onChange={(e) => set('vendor_id', e.target.value)} placeholder="04b8" /></div>
               <div><Label>Product ID (hex)</Label><Input value={form.product_id || ''} onChange={(e) => set('product_id', e.target.value)} placeholder="0202" /></div>
             </div>}
+            <label className="flex items-center gap-2 text-sm text-slate-300"><input type="checkbox" className="h-4 w-4 accent-orange-500" checked={form.abrir_gaveta === true} onChange={(e) => set('abrir_gaveta', e.target.checked)} /> Abrir a gaveta de dinheiro ao imprimir</label>
+            <p className="text-[11px] leading-relaxed text-slate-500">A gaveta precisa estar ligada na impressora térmica e só abre na impressão ESC/POS (WebUSB ou Bluetooth).</p>
             <Button onClick={() => void testarImpressora()}><Printer className="h-4 w-4" /> Imprimir cupom de teste</Button>
             <p className="text-[11px] leading-relaxed text-slate-500">Impressões por WebUSB/Web Bluetooth exigem Chrome ou Edge em HTTPS e permissão do usuário.</p>
           </CardBody>
@@ -111,6 +142,17 @@ export function ConfiguracoesPage() {
             <div className="flex items-center gap-3"><Button onClick={() => void testarBalanca()} disabled={!serialDisponivel()}><Scale className="h-4 w-4" /> Conectar e testar</Button>{pesoTeste != null && <Badge tone="blue">{pesoTeste.toFixed(3)} kg</Badge>}</div>
             <Button onClick={() => void desconectarBalanca()} variant="danger">Desconectar balança</Button>
             <p className="text-[11px] text-slate-500">{serialDisponivel() ? 'Web Serial disponível neste navegador.' : 'Web Serial indisponível — use Chrome ou Edge.'} Na ausência de balança, digite o peso manualmente no PDV.</p>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader titulo="Etiqueta de balança" sub="Código de barras que começa com 2 (açougue, frios, hortifrúti)" acao={<Barcode className="h-5 w-5 text-brand-400" />} />
+          <CardBody className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div><Label>O valor da etiqueta é</Label><Select value={form.etiqueta_tipo || 'preco'} onChange={(e) => set('etiqueta_tipo', e.target.value)}><option value="preco">Preço total</option><option value="peso">Peso</option></Select></div>
+              <div><Label>Dígitos do código do produto</Label><Select value={String(form.etiqueta_digitos_codigo || 4)} onChange={(e) => set('etiqueta_digitos_codigo', Number(e.target.value))}><option value="4">4</option><option value="5">5</option><option value="6">6</option></Select></div>
+            </div>
+            <p className="text-[11px] leading-relaxed text-slate-500">Use a mesma configuração da balança. O código do produto na balança deve ser igual ao campo Código do produto aqui no Mercatto. No PDV, é só passar a etiqueta no leitor.</p>
           </CardBody>
         </Card>
 
