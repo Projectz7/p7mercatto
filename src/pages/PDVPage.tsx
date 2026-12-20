@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import {
-  Banknote, Camera, CreditCard, Delete, HandCoins, LoaderCircle, Printer, QrCode, Search,
+  Banknote, Camera, CreditCard, Delete, HandCoins, LoaderCircle, MessageCircle, Printer, QrCode, Search,
   ShoppingBasket, Smartphone, Trash2, Weight, X,
 } from 'lucide-react'
 import { useDados } from '../context/DataContext'
@@ -8,7 +8,7 @@ import { useAuth } from '../context/AuthContext'
 import { api } from '../lib/data'
 import { itemCarrinho, totalCarrinho } from '../lib/calc'
 import { conectarBalanca, desconectarBalanca, serialDisponivel } from '../lib/balanca'
-import { baixarTxt, empresaDoCupom, gerarEscPos, imprimirBluetooth, imprimirNavegador, imprimirWebUSB, type CupomDados } from '../lib/cupom'
+import { baixarTxt, empresaDoCupom, gerarEscPos, imprimirBluetooth, imprimirNavegador, imprimirWebUSB, linkWhatsApp, telefoneWhatsApp, textoCupomWhatsApp, type CupomDados } from '../lib/cupom'
 import { lerEtiqueta, mesmoCodigo } from '../lib/etiqueta'
 import { emitirCupomFiscal, fiscalConfigurada, type ResultadoFiscal } from '../lib/fiscal'
 import { dataHoraBR, money, num, qtd } from '../lib/utils'
@@ -98,6 +98,7 @@ export function PDVPage() {
   const [salvando, setSalvando] = useState(false)
   const [ultima, setUltima] = useState<Ultima>(null)
   const [erroImpressao, setErroImpressao] = useState('')
+  const [foneCupom, setFoneCupom] = useState('')
   const [resultadoFiscal, setResultadoFiscal] = useState<ResultadoFiscal | null>(null)
 
   const cfg = dados.config || {}
@@ -305,6 +306,7 @@ export function PDVPage() {
       itens: [...itens], recebido, troco: trocoVenda,
     }
     setUltima(vendaFinal)
+    setFoneCupom(String(dados.clientes.find((c) => c.id === clienteId)?.telefone || ''))
     setItens([]); setPagamentos([]); setDesconto('0'); setClienteId(''); setClienteNome(''); setBusca('')
 
     if (vendaFinal && fiscalConfigurada(cfg)) {
@@ -347,6 +349,12 @@ export function PDVPage() {
     } catch (e: any) {
       setErroImpressao(e?.message || 'Falha ao imprimir.')
     }
+  }
+
+  function enviarWhatsApp(v: NonNullable<Ultima>) {
+    setErroImpressao('')
+    if (!telefoneWhatsApp(foneCupom)) { setErroImpressao('Digite o telefone com DDD, ex.: 81 99999-9999.'); return }
+    window.open(linkWhatsApp(foneCupom, textoCupomWhatsApp(dadosCupom(v)), ehCelular()), '_blank', 'noopener')
   }
 
   async function imprimirBluetoothCupom(v: NonNullable<Ultima>) {
@@ -539,6 +547,10 @@ export function PDVPage() {
             <Button onClick={() => baixarTxt(dadosCupom(ultima))}>Baixar TXT</Button>
             {fiscalConfigurada(cfg) && <Button onClick={() => void emitirFiscal(ultima)}>Emitir fiscal</Button>}
             <Button onClick={() => setUltima(null)}>Fechar</Button>
+          </div>
+          <div className="flex items-end gap-2 border-t border-white/10 pt-3 text-left">
+            <div className="flex-1"><Label>Enviar comprovante no WhatsApp</Label><Input inputMode="tel" value={foneCupom} onChange={(e) => setFoneCupom(e.target.value)} placeholder="Telefone com DDD" /></div>
+            <Button onClick={() => enviarWhatsApp(ultima)}><MessageCircle className="h-4 w-4" /> Enviar</Button>
           </div>
           <p className="text-[11px] text-slate-600">Cupom não fiscal por padrão. Emissão fiscal exige serviço homologado configurado em Configurações.</p>
         </div>}

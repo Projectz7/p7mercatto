@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowUpRight, Barcode, CheckCircle2, LoaderCircle, Lock, Printer, Save, Scale, ShieldCheck, Store, Wifi } from 'lucide-react'
+import { ArrowUpRight, Barcode, Calculator, CheckCircle2, LoaderCircle, Lock, Printer, Save, Scale, ShieldCheck, Store, Wifi } from 'lucide-react'
 import { useDados } from '../context/DataContext'
 import { useAuth } from '../context/AuthContext'
 import { api } from '../lib/data'
@@ -9,7 +9,8 @@ import { camposDoPerfil, conectarBalanca, desconectarBalanca, PERFIS_BALANCA, se
 import { fiscalConfigurada } from '../lib/fiscal'
 import { EmDesenvolvimento } from '../components/EmDesenvolvimento'
 import { Badge, Button, Card, CardBody, CardHeader, Input, Label, PageHeader, Select } from '../components/ui'
-import { num } from '../lib/utils'
+import { money, num } from '../lib/utils'
+import { lerPrecificacao, percentualSobreVenda, precoSugerido, totalImpostos, type Precificacao } from '../lib/precificacao'
 
 const EMPRESA_P7STORE_URL = 'https://p7store.vercel.app/settings'
 
@@ -24,6 +25,11 @@ export function ConfiguracoesPage() {
   useEffect(() => { setForm({ ...(dados.config || {}) }) }, [dados.config])
 
   const set = (chave: string, valor: unknown) => setForm((f) => ({ ...f, [chave]: valor }))
+  const prec = lerPrecificacao(form)
+  const setPrec = (parcial: Partial<Precificacao>) => setForm((f) => ({ ...f, precificacao: { ...lerPrecificacao(f), ...parcial } }))
+  const pct = (v: string) => (v === '' ? 0 : Math.max(0, Number(v.replace(',', '.')) || 0))
+  const categorias = [...new Set(dados.produtos.map((p) => p.categoria).filter(Boolean))].sort()
+  const exemploPreco = precoSugerido(10, prec)
 
   async function salvar() {
     setSalvando(true)
@@ -182,6 +188,57 @@ export function ConfiguracoesPage() {
               <div><Label>Dígitos do código do produto</Label><Select value={String(form.etiqueta_digitos_codigo || 4)} onChange={(e) => set('etiqueta_digitos_codigo', Number(e.target.value))}><option value="4">4</option><option value="5">5</option><option value="6">6</option></Select></div>
             </div>
             <p className="text-[11px] leading-relaxed text-slate-500">Use a mesma configuração da balança. O código do produto na balança deve ser igual ao campo Código do produto aqui no Mercatto. No PDV, é só passar a etiqueta no leitor.</p>
+          </CardBody>
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <CardHeader titulo="Precificação" sub="Impostos, taxas e margem para o preço sugerido (mesmo cálculo do PreciCalc)" acao={<Calculator className="h-5 w-5 text-brand-400" />} />
+          <CardBody className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div><Label>Regime de impostos</Label><Select value={prec.regime} onChange={(e) => setPrec({ regime: e.target.value as Precificacao['regime'] })}>
+                <option value="simples">Simples Nacional (alíquota única)</option>
+                <option value="detalhado">Separado (PIS, COFINS, ICMS...)</option>
+              </Select></div>
+              {prec.regime === 'simples'
+                ? <div><Label>Alíquota do Simples (%)</Label><Input type="number" step="0.01" value={prec.simples_aliquota ?? ''} onChange={(e) => setPrec({ simples_aliquota: pct(e.target.value) })} /></div>
+                : <div className="grid grid-cols-3 gap-2 sm:col-span-2">
+                    <div><Label>ICMS %</Label><Input type="number" step="0.01" value={prec.icms ?? ''} onChange={(e) => setPrec({ icms: pct(e.target.value) })} /></div>
+                    <div><Label>PIS %</Label><Input type="number" step="0.01" value={prec.pis ?? ''} onChange={(e) => setPrec({ pis: pct(e.target.value) })} /></div>
+                    <div><Label>COFINS %</Label><Input type="number" step="0.01" value={prec.cofins ?? ''} onChange={(e) => setPrec({ cofins: pct(e.target.value) })} /></div>
+                    <div><Label>IRPJ %</Label><Input type="number" step="0.01" value={prec.irpj ?? ''} onChange={(e) => setPrec({ irpj: pct(e.target.value) })} /></div>
+                    <div><Label>CSLL %</Label><Input type="number" step="0.01" value={prec.csll ?? ''} onChange={(e) => setPrec({ csll: pct(e.target.value) })} /></div>
+                  </div>}
+              <div><Label>Outros impostos %</Label><Input type="number" step="0.01" value={prec.outros_impostos ?? ''} onChange={(e) => setPrec({ outros_impostos: pct(e.target.value) })} /></div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-5">
+              <div><Label>Taxa do cartão %</Label><Input type="number" step="0.01" value={prec.taxa_cartao ?? ''} onChange={(e) => setPrec({ taxa_cartao: pct(e.target.value) })} /></div>
+              <div><Label>Comissão %</Label><Input type="number" step="0.01" value={prec.comissao ?? ''} onChange={(e) => setPrec({ comissao: pct(e.target.value) })} /></div>
+              <div><Label>Custo fixo %</Label><Input type="number" step="0.01" value={prec.custo_fixo ?? ''} onChange={(e) => setPrec({ custo_fixo: pct(e.target.value) })} /></div>
+              <div><Label>Margem de lucro %</Label><Input type="number" step="0.01" value={prec.margem_lucro ?? ''} onChange={(e) => setPrec({ margem_lucro: pct(e.target.value) })} /></div>
+              <div><Label>Arredondar preço</Label><Select value={prec.arredondamento} onChange={(e) => setPrec({ arredondamento: e.target.value as Precificacao['arredondamento'] })}>
+                <option value="99">Terminar em ,99</option><option value="90">Terminar em ,90</option><option value="inteiro">Real inteiro</option><option value="nenhum">Sem arredondar</option>
+              </Select></div>
+            </div>
+            {categorias.length > 0 && (
+              <details className="rounded-xl border border-white/10 px-3 py-2 text-sm text-slate-300">
+                <summary className="cursor-pointer text-xs text-slate-400">Margem diferente por categoria (deixe vazio para usar a padrão)</summary>
+                <div className="mt-3 grid gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                  {categorias.map((c) => (
+                    <div key={c}><Label>{c} %</Label><Input type="number" step="0.01" placeholder={String(prec.margem_lucro ?? '')} value={prec.margens_categoria?.[c] ?? ''} onChange={(e) => {
+                      const m = { ...(prec.margens_categoria || {}) }
+                      if (e.target.value === '') delete m[c]; else m[c] = pct(e.target.value)
+                      setPrec({ margens_categoria: m })
+                    }} /></div>
+                  ))}
+                </div>
+              </details>
+            )}
+            <div className={`rounded-xl border px-3 py-2 text-xs ${exemploPreco ? 'border-white/10 bg-white/[.03] text-slate-300' : 'border-red-500/30 bg-red-500/10 text-red-200'}`}>
+              {exemploPreco
+                ? <>Impostos {totalImpostos(prec).toFixed(2)}% + taxas, custo fixo e lucro = {percentualSobreVenda(prec).toFixed(2)}% do preço. Exemplo: produto que custa {money(10)} sai por <b className="text-white">{money(exemploPreco)}</b>.</>
+                : 'A soma dos percentuais passou de 95%: não dá para calcular o preço. Revise os valores.'}
+            </div>
+            <p className="text-[11px] leading-relaxed text-slate-500">Preço = custo ÷ (1 − soma dos % ÷ 100). O custo vem da nota de compra, já com IPI, ST, frete e desconto. O preço sugerido aparece ao importar a nota; nada muda sozinho.</p>
           </CardBody>
         </Card>
 

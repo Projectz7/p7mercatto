@@ -134,6 +134,22 @@ export const api = {
     return rpc('p7mercatto_excluir_fornecedor', { p_empresa: empresaId, p_id: id })
   },
 
+  notaVinculos(empresaId: string, cnpj: string, identificador: string) {
+    return rpc<{ ja_importada: { em: string; operador: string } | null; vinculos: Array<{ codigo_fornecedor: string; sku_id: string; fator: number }> }>(
+      'p7mercatto_nota_vinculos',
+      { p_empresa: empresaId, p_cnpj: cnpj || '', p_identificador: identificador || '' },
+    )
+  },
+
+  importarNota(empresaId: string, nota: Record<string, unknown>, itens: unknown[], operador = '') {
+    return rpc<{ nota_id: string; itens: number; produtos_novos: number }>('p7mercatto_importar_nota', {
+      p_empresa: empresaId,
+      p_nota: nota,
+      p_itens: itens,
+      p_operador: operador,
+    })
+  },
+
   salvarConfig(empresaId: string, dados: Record<string, any>) {
     return rpc('p7mercatto_config_salvar', { p_empresa: empresaId, p_dados: dados })
   },

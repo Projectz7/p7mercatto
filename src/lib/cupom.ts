@@ -254,3 +254,46 @@ export function baixarTxt(d: CupomDados): void {
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
+
+/** Comprovante em texto para o WhatsApp (negrito com *...*). */
+export function textoCupomWhatsApp(d: CupomDados): string {
+  const brl = (v: number) => `R$ ${money(v)}`
+  const l: string[] = []
+  l.push(`*${String(d.empresa?.nome || 'Comprovante').trim()}*`)
+  if (d.empresa?.cnpj) l.push(`CNPJ: ${d.empresa.cnpj}`)
+  l.push(`Comprovante ${d.cupom} · ${d.data}`)
+  if (d.cliente) l.push(`Cliente: ${d.cliente}`)
+  l.push('')
+  for (const i of d.itens) {
+    l.push(`${i.nome}`)
+    l.push(`   ${money(i.quantidade)} ${i.unidade} x ${money(i.precoUnitario)} = ${brl(i.subtotal)}`)
+  }
+  l.push('')
+  if (d.desconto > 0) {
+    l.push(`Subtotal: ${brl(d.subtotal)}`)
+    l.push(`Desconto: - ${brl(d.desconto)}`)
+  }
+  l.push(`*Total: ${brl(d.total)}*`)
+  for (const p of d.pagamentos) l.push(`${p.forma}: ${brl(p.valor)}`)
+  if ((d.troco || 0) > 0) l.push(`Troco: ${brl(d.troco || 0)}`)
+  l.push('')
+  l.push(d.mensagem || 'Obrigado pela preferência!')
+  l.push('_Comprovante não fiscal_')
+  return l.join('\n')
+}
+
+/** Telefone brasileiro com DDI 55. Vazio se não parece um celular/fixo válido. */
+export function telefoneWhatsApp(tel: string): string {
+  let d = String(tel || '').replace(/\D/g, '').replace(/^0+/, '')
+  if (d.length === 10 || d.length === 11) d = '55' + d
+  return d.length === 12 || d.length === 13 ? d : ''
+}
+
+/** Abre o WhatsApp Web (computador) ou o app (celular) com o comprovante pronto para enviar. */
+export function linkWhatsApp(tel: string, texto: string, celular: boolean): string {
+  const fone = telefoneWhatsApp(tel)
+  const msg = encodeURIComponent(texto)
+  return celular
+    ? `https://wa.me/${fone}?text=${msg}`
+    : `https://web.whatsapp.com/send?phone=${fone}&text=${msg}`
+}

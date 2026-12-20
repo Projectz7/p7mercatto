@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { PackagePlus, Plus, Trash2 } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { FileUp, PackagePlus, Plus, Trash2 } from 'lucide-react'
 import { useDados } from '../context/DataContext'
 import { useAuth } from '../context/AuthContext'
 import { api } from '../lib/data'
@@ -50,7 +51,10 @@ export function EntradasPage() {
 
   return (
     <>
-      <PageHeader titulo="Entradas de mercadoria" sub={`${entradas.length} movimentações · ${money(totalComprado)} em compras`} acao={<Button variant="primary" onClick={abrir}><PackagePlus className="h-4 w-4" /> Nova entrada</Button>} />
+      <PageHeader titulo="Entradas de mercadoria" sub={`${entradas.length} movimentações · ${money(totalComprado)} em compras`} acao={<div className="flex flex-wrap gap-2">
+        {acesso?.isGerente && <Link to="/entradas/importar" className="btn-ghost"><FileUp className="h-4 w-4" /> Importar nota</Link>}
+        <Button variant="primary" onClick={abrir}><PackagePlus className="h-4 w-4" /> Nova entrada</Button>
+      </div>} />
       <Card>
         <CardHeader titulo="Histórico de entradas" sub="Nota fiscal, fornecedor e atualização de custo médio" />
         <CardBody className="p-0">

@@ -1,3 +1,5 @@
+import type { Precificacao } from './lib/precificacao'
+
 export type Produto = {
   id: string
   nome: string
@@ -118,6 +120,8 @@ export type ConfigMercatto = {
   fiscal_habilitado?: boolean
   fiscal_provedor?: string
   fiscal_chave?: string
+  /** Impostos, taxas e margem para sugerir o preço de venda (lib/precificacao.ts). */
+  precificacao?: Precificacao
   [key: string]: unknown
 }
 
