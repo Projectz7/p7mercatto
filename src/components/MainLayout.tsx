@@ -103,6 +103,28 @@ function Conteudo() {
     )
   }
 
+  if (dados.assinatura && !dados.assinatura.liberado) {
+    const venceu = dados.assinatura.ativo && !!dados.assinatura.expira_em
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
+        <EmpresaMark className="h-16 w-16 text-xl" />
+        <h1 className="text-2xl font-bold text-white">P7Mercatto bloqueado</h1>
+        <p className="max-w-md text-sm text-slate-400">
+          {venceu
+            ? `A liberação do P7Mercatto para ${String(dados.empresa?.nome || 'esta empresa')} venceu em ${new Date(String(dados.assinatura.expira_em)).toLocaleDateString('pt-BR')}.`
+            : `O P7Mercatto ainda não foi liberado para ${String(dados.empresa?.nome || 'esta empresa')}.`}
+          {' '}Os dados continuam guardados. Fale com o administrador da P7Store para liberar.
+        </p>
+        <a className="btn-primary mt-2" href="https://p7store.vercel.app/upgrade">Ver planos na P7Store <ArrowUpRight className="h-4 w-4" /></a>
+        <button className="text-xs text-slate-500 hover:underline" onClick={() => void signOut()}>Sair</button>
+      </div>
+    )
+  }
+
+  const diasRestantes = dados.assinatura?.expira_em
+    ? Math.ceil((new Date(dados.assinatura.expira_em).getTime() - Date.now()) / 86400000)
+    : null
+
   const atual = NAV.flatMap((g) => g.itens).find((i) => i.to === location.pathname)
   const titulo = atual?.label || 'P7Mercatto'
 
@@ -151,6 +173,12 @@ function Conteudo() {
             <LogOut className="h-4 w-4" />
           </button>
         </header>
+
+        {diasRestantes != null && diasRestantes <= 5 && acesso.isGerente && (
+          <div className="mx-4 mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200 sm:mx-6">
+            A liberação do P7Mercatto vence em {diasRestantes <= 1 ? 'menos de 1 dia' : `${diasRestantes} dias`}. Renove na <a className="underline" href="https://p7store.vercel.app/upgrade">P7Store</a> para não parar o caixa.
+          </div>
+        )}
 
         {erro && (
           <div className="mx-4 mt-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200 sm:mx-6">

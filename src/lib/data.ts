@@ -112,6 +112,16 @@ export const api = {
     })
   },
 
+  receberFiado(empresaId: string, clienteId: string, valor: number, forma = 'dinheiro', operador = '') {
+    return rpc('p7mercatto_receber_fiado', {
+      p_empresa: empresaId,
+      p_cliente_id: clienteId,
+      p_valor: valor,
+      p_forma: forma,
+      p_operador: operador,
+    })
+  },
+
   salvarCliente(empresaId: string, dados: Record<string, any>) {
     return rpc('p7mercatto_salvar_cliente', { p_empresa: empresaId, p_dados: dados })
   },

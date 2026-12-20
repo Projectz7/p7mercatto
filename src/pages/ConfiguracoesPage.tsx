@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext'
 import { api } from '../lib/data'
 import { SUPABASE_CONFIGURADO } from '../lib/supabase'
 import { baixarTxt, empresaDoCupom, gerarEscPos, imprimirBluetooth, imprimirNavegador, imprimirWebUSB, type CupomDados } from '../lib/cupom'
-import { conectarBalanca, desconectarBalanca, serialDisponivel } from '../lib/balanca'
+import { camposDoPerfil, conectarBalanca, desconectarBalanca, PERFIS_BALANCA, serialDisponivel } from '../lib/balanca'
 import { fiscalConfigurada } from '../lib/fiscal'
 import { EmDesenvolvimento } from '../components/EmDesenvolvimento'
 import { Badge, Button, Card, CardBody, CardHeader, Input, Label, PageHeader, Select } from '../components/ui'
@@ -64,11 +64,12 @@ export function ConfiguracoesPage() {
     }
   }
 
-  async function testarBalanca() {
+  async function testarBalanca(escolherPorta = false) {
     setMensagem('')
+    setPesoTeste(null)
     try {
-      await conectarBalanca(num(form.balanca_baud) || 9600, setPesoTeste)
-      setMensagem('Balança conectada. Pise ou coloque um produto para ver o peso.')
+      await conectarBalanca(form, setPesoTeste, escolherPorta)
+      setMensagem('Balança conectada. Coloque um produto no prato para ver o peso. Se nada aparecer, troque o perfil ou a velocidade.')
     } catch (e: any) {
       setMensagem(e?.message || 'Falha ao conectar a balança.')
     }
@@ -136,12 +137,40 @@ export function ConfiguracoesPage() {
         </Card>
 
         <Card>
-          <CardHeader titulo="Balança" sub="Leitura de peso por Web Serial" />
+          <CardHeader titulo="Balança" sub="Ligada no computador pelo cabo serial ou USB" />
           <CardBody className="space-y-3">
-            <div><Label>Baud rate</Label><Select value={form.balanca_baud || 9600} onChange={(e) => set('balanca_baud', e.target.value)}><option>9600</option><option>4800</option><option>19200</option><option>115200</option></Select></div>
-            <div className="flex items-center gap-3"><Button onClick={() => void testarBalanca()} disabled={!serialDisponivel()}><Scale className="h-4 w-4" /> Conectar e testar</Button>{pesoTeste != null && <Badge tone="blue">{pesoTeste.toFixed(3)} kg</Badge>}</div>
+            <div><Label>Marca / perfil</Label><Select value={form.balanca_perfil || 'personalizado'} onChange={(e) => setForm((f) => ({ ...f, ...camposDoPerfil(e.target.value) }))}>
+              {Object.entries(PERFIS_BALANCA).map(([id, p]) => <option key={id} value={id}>{p.nome}</option>)}
+            </Select></div>
+            <div className="grid grid-cols-2 gap-3">
+              <div><Label>Velocidade (baud)</Label><Select value={String(form.balanca_baud || 9600)} onChange={(e) => set('balanca_baud', Number(e.target.value))}><option>2400</option><option>4800</option><option>9600</option><option>19200</option><option>38400</option><option>115200</option></Select></div>
+              <div><Label>Como lê o peso</Label><Select value={form.balanca_modo || 'continuo'} onChange={(e) => set('balanca_modo', e.target.value)}><option value="continuo">A balança envia sozinha</option><option value="pedir">O sistema pede o peso</option></Select></div>
+            </div>
+            <details className="rounded-xl border border-white/10 px-3 py-2 text-sm text-slate-300">
+              <summary className="cursor-pointer text-xs text-slate-400">Ajustes avançados (só se o técnico pedir)</summary>
+              <div className="mt-3 grid grid-cols-3 gap-3">
+                <div><Label>Bits de dados</Label><Select value={String(form.balanca_data_bits || 8)} onChange={(e) => set('balanca_data_bits', Number(e.target.value))}><option>8</option><option>7</option></Select></div>
+                <div><Label>Paridade</Label><Select value={form.balanca_paridade || 'none'} onChange={(e) => set('balanca_paridade', e.target.value)}><option value="none">Nenhuma</option><option value="even">Par</option><option value="odd">Ímpar</option></Select></div>
+                <div><Label>Stop bits</Label><Select value={String(form.balanca_stop_bits || 1)} onChange={(e) => set('balanca_stop_bits', Number(e.target.value))}><option>1</option><option>2</option></Select></div>
+              </div>
+            </details>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button onClick={() => void testarBalanca()} disabled={!serialDisponivel()}><Scale className="h-4 w-4" /> Conectar e testar</Button>
+              <Button variant="ghost" onClick={() => void testarBalanca(true)} disabled={!serialDisponivel()}>Escolher outra porta</Button>
+              {pesoTeste != null && <Badge tone="blue">{pesoTeste.toFixed(3)} kg</Badge>}
+            </div>
             <Button onClick={() => void desconectarBalanca()} variant="danger">Desconectar balança</Button>
-            <p className="text-[11px] text-slate-500">{serialDisponivel() ? 'Web Serial disponível neste navegador.' : 'Web Serial indisponível — use Chrome ou Edge.'} Na ausência de balança, digite o peso manualmente no PDV.</p>
+            <p className="text-[11px] text-slate-500">{serialDisponivel() ? 'Web Serial disponível neste navegador.' : 'Web Serial indisponível — use Chrome ou Edge no computador.'} Salve as configurações depois do teste. Sem balança, digite o peso no PDV.</p>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader titulo="Maquininha no celular" sub="Cobrar cartão abrindo o app da InfinitePay com o valor" />
+          <CardBody className="space-y-3">
+            <label className="flex items-center gap-2 text-sm text-slate-300"><input type="checkbox" className="h-4 w-4 accent-orange-500" checked={form.infinitepay_ativo === true} onChange={(e) => set('infinitepay_ativo', e.target.checked)} /> Usar InfinitePay (InfiniteTap) no PDV</label>
+            <div><Label>InfiniteTag da empresa (opcional)</Label><Input value={form.infinitepay_handle || ''} onChange={(e) => set('infinitepay_handle', e.target.value)} placeholder="$minhaempresa" /></div>
+            <p className="text-[11px] leading-relaxed text-slate-500">No PDV, escolha Cartão crédito ou débito e toque em "Cobrar": o app da InfinitePay abre com o valor e volta com a aprovação. Precisa do app InfinitePay instalado e logado no celular ou tablet do caixa. Com a InfiniteTag preenchida, o app confere se está na conta certa.</p>
+            <p className="text-[11px] leading-relaxed text-slate-500">Mercado Pago e RecargaPay não permitem abrir o app de cobrança com o valor por link. O Mercado Pago tem integração com as maquininhas Point por servidor (fase futura).</p>
           </CardBody>
         </Card>
 
@@ -170,6 +199,18 @@ export function ConfiguracoesPage() {
           </CardBody>
         </Card>
       </div>
+
+      <Card className="mt-5">
+        <CardHeader titulo="Aparelhos compatíveis" sub="O que funciona em cada aparelho e como ligar" />
+        <CardBody className="grid gap-3 text-xs leading-relaxed text-slate-400 md:grid-cols-2 xl:grid-cols-3">
+          <div className="rounded-xl border border-white/10 p-3"><p className="mb-1 text-sm font-semibold text-white">Leitor de código de barras USB</p>Qualquer modelo que "digita" o código (o padrão). Ligue no USB, clique na busca do PDV e passe o produto. Funciona em qualquer navegador.</div>
+          <div className="rounded-xl border border-white/10 p-3"><p className="mb-1 text-sm font-semibold text-white">Câmera do celular ou webcam</p>No PDV, toque no ícone de câmera ao lado da busca. Funciona no Android, iPhone e computador com webcam.</div>
+          <div className="rounded-xl border border-white/10 p-3"><p className="mb-1 text-sm font-semibold text-white">Balança</p>Toledo, Filizola, Urano e similares, pelo cabo serial (com adaptador USB-serial nas máquinas novas) ou USB. Precisa de Chrome ou Edge no computador. Escolha o perfil acima e teste.</div>
+          <div className="rounded-xl border border-white/10 p-3"><p className="mb-1 text-sm font-semibold text-white">Impressora térmica USB</p>Elgin, Bematech, Epson, Daruma, Tanca e genéricas de 58/80 mm. O jeito mais simples é "Impressão do navegador". Para imprimir direto (ESC/POS, com gaveta), o Windows precisa do driver WinUSB nela (programa Zadig).</div>
+          <div className="rounded-xl border border-white/10 p-3"><p className="mb-1 text-sm font-semibold text-white">Impressora Bluetooth</p>Impressoras portáteis de 58/80 mm. Funciona no Chrome do Android e do computador. O iPhone não permite Bluetooth no navegador: use a impressão do navegador.</div>
+          <div className="rounded-xl border border-white/10 p-3"><p className="mb-1 text-sm font-semibold text-white">Gaveta de dinheiro</p>Ligada na impressora térmica (cabo RJ11). Marque "Abrir a gaveta ao imprimir" e use impressão ESC/POS (USB ou Bluetooth).</div>
+        </CardBody>
+      </Card>
 
       <Card className="mt-5">
         <CardHeader titulo="Integrações com o ecossistema" sub="Áreas que dependem de outros apps não quebram este painel" />

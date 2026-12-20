@@ -65,12 +65,38 @@ export function normLancamento(raw: any): Lancamento {
     tipo_movimento: texto(o.tipo_movimento, 30),
     operador: texto(o.operador, 80),
     venda_id: typeof o.venda_id === 'string' ? o.venda_id : null,
+    cliente_id: typeof o.cliente_id === 'string' ? o.cliente_id : null,
   }
+}
+
+/** Fiado em aberto por cliente: vendas no fiado (não canceladas) menos o que já foi recebido. */
+export function fiadoPorCliente(dados: Dados): Map<string, { devido: number; recebido: number; saldo: number }> {
+  const mapa = new Map<string, { devido: number; recebido: number; saldo: number }>()
+  const pegar = (id: string) => {
+    let r = mapa.get(id)
+    if (!r) { r = { devido: 0, recebido: 0, saldo: 0 }; mapa.set(id, r) }
+    return r
+  }
+  for (const v of dados.vendas) {
+    if (v.status === 'cancelada' || !v.cliente_id) continue
+    const fiado = v.pagamentos.filter((p) => p.forma === 'fiado').reduce((s, p) => s + p.valor, 0)
+      || (v.pagamentos.length === 0 && v.forma_pagamento === 'fiado' ? v.total : 0)
+    if (fiado > 0) pegar(v.cliente_id).devido += fiado
+  }
+  for (const l of dados.lancamentos) {
+    if (l.categoria === 'Recebimento de fiado' && l.cliente_id) pegar(l.cliente_id).recebido += n(l.valor)
+  }
+  for (const r of mapa.values()) r.saldo = Math.max(0, Number((r.devido - r.recebido).toFixed(2)))
+  return mapa
 }
 
 export function normalizarDados(raw: any): Dados {
   const o = raw && typeof raw === 'object' ? raw : {}
+  const a = o.assinatura && typeof o.assinatura === 'object' ? o.assinatura : null
   return {
+    assinatura: a
+      ? { liberado: a.liberado === true, ativo: a.ativo === true, expira_em: typeof a.expira_em === 'string' ? a.expira_em : null }
+      : undefined,
     empresa: o.empresa && typeof o.empresa === 'object' ? o.empresa : null,
     produtos: array<any>(o.produtos).map(normProduto),
     entradas: array<any>(o.entradas),

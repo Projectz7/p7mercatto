@@ -137,7 +137,11 @@ export async function imprimirWebUSB(
       i.alternates?.some((a: any) => a.interfaceClass === 7),
     ) || device.configuration.interfaces[0]
     if (!iface) throw new Error('Interface de impressora não encontrada.')
-    await device.claimInterface(iface.interfaceNumber)
+    try {
+      await device.claimInterface(iface.interfaceNumber)
+    } catch {
+      throw new Error('O Windows não liberou a impressora para o navegador. Ela está usando o driver do fabricante: troque para o driver WinUSB (programa Zadig) ou use "Impressão do navegador".')
+    }
     const alternates = iface.alternates || []
     const endpoint = alternates
       .flatMap((a: any) => a.endpoints || [])
@@ -149,24 +153,51 @@ export async function imprimirWebUSB(
   }
 }
 
-/** Impressora de cupom via Web Bluetooth (serviço UART Nordic compatível). */
+/**
+ * Serviços BLE das impressoras térmicas mais comuns:
+ * genéricas chinesas (18F0/FF00/FFE0), Microchip/ISSC (49535343), Nordic UART,
+ * e as de "e7810a71" (várias marcas de 58 mm).
+ */
+const SERVICOS_IMPRESSORA = [
+  '000018f0-0000-1000-8000-00805f9b34fb',
+  '0000ff00-0000-1000-8000-00805f9b34fb',
+  '0000ffe0-0000-1000-8000-00805f9b34fb',
+  '49535343-fe7d-4ae5-8fa9-9fafd205e455',
+  '6e400001-b5a3-f393-e0a9-e50e24dcca9e',
+  'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
+]
+
+/** Impressora de cupom via Web Bluetooth: acha sozinha o canal de escrita da impressora. */
 export async function imprimirBluetooth(dados: Uint8Array): Promise<void> {
   const bt = (navigator as any).bluetooth
-  if (!bt) throw new Error('Web Bluetooth indisponível. Use Chrome/Edge em HTTPS.')
+  if (!bt) throw new Error('Bluetooth indisponível neste navegador. Use Chrome ou Edge (no Android ou no computador). iPhone não tem suporte.')
   const device = await bt.requestDevice({
     acceptAllDevices: true,
-    optionalServices: ['6e400001-b5a3-f393-e0a9-e50e24dcca9e'],
+    optionalServices: SERVICOS_IMPRESSORA,
   })
   const server = await device.gatt.connect()
   try {
-    const service = await server.getPrimaryService('6e400001-b5a3-f393-e0a9-e50e24dcca9e')
-    const characteristic = await service.getCharacteristic('6e400002-b5a3-f393-e0a9-e50e24dcca9e')
-    for (let i = 0; i < dados.length; i += 80) {
-      const parte = dados.slice(i, i + 80)
-      if (typeof characteristic.writeValueWithResponse === 'function') {
-        await characteristic.writeValueWithResponse(parte)
+    let caracteristica: any = null
+    for (const uuid of SERVICOS_IMPRESSORA) {
+      let servico: any
+      try { servico = await server.getPrimaryService(uuid) } catch { continue }
+      const lista: any[] = await servico.getCharacteristics().catch(() => [])
+      caracteristica = lista.find((c) => c.properties?.writeWithoutResponse || c.properties?.write) || null
+      if (caracteristica) break
+    }
+    if (!caracteristica) {
+      throw new Error('Esta impressora Bluetooth usa um padrão não reconhecido. Use a impressão do navegador ou USB.')
+    }
+    const semResposta = caracteristica.properties?.writeWithoutResponse && typeof caracteristica.writeValueWithoutResponse === 'function'
+    for (let i = 0; i < dados.length; i += 100) {
+      const parte = dados.slice(i, i + 100)
+      if (semResposta) {
+        await caracteristica.writeValueWithoutResponse(parte)
+        await new Promise((r) => setTimeout(r, 20))
+      } else if (typeof caracteristica.writeValueWithResponse === 'function') {
+        await caracteristica.writeValueWithResponse(parte)
       } else {
-        await characteristic.writeValue(parte)
+        await caracteristica.writeValue(parte)
       }
     }
   } finally {

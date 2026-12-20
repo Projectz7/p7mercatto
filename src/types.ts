@@ -33,6 +33,7 @@ export type Lancamento = {
   tipo_movimento: string
   operador: string
   venda_id: string | null
+  cliente_id: string | null
 }
 
 export type Entrada = {
@@ -120,7 +121,12 @@ export type ConfigMercatto = {
   [key: string]: unknown
 }
 
+/** Liberação do app para a empresa (empresa_apps, controlada pelo ADM da P7Store). */
+export type Assinatura = { liberado: boolean; ativo: boolean; expira_em: string | null }
+
 export type Dados = {
+  /** undefined = banco ainda não informa (não bloqueia). */
+  assinatura?: Assinatura
   empresa: Record<string, any> | null
   produtos: Produto[]
   entradas: Entrada[]
