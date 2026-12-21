@@ -302,7 +302,7 @@ export function PDVPage() {
       id: r.id, cupom: r.cupom, cliente_id: clienteId || null, cliente_nome: clienteNome,
       subtotal: num(r.subtotal), desconto: num(r.desconto), total: num(r.total), custo_total: 0,
       forma_pagamento: paraCaixa[0]?.forma || 'dinheiro', pagamentos: paraCaixa, status: 'concluida',
-      operador: acesso!.nome, created_at: new Date().toISOString(),
+      operador: acesso!.nome, created_at: new Date().toISOString(), filial_id: null,
       itens: [...itens], recebido, troco: trocoVenda,
     }
     setUltima(vendaFinal)

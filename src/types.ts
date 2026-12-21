@@ -20,6 +20,8 @@ export type Produto = {
   ativo: boolean
   localizacao: string
   created_at?: string
+  /** Total da empresa (todas as filiais). Só difere de quantidade_sistema quando uma filial está escolhida. */
+  quantidade_total?: number
 }
 
 export type Lancamento = {
@@ -36,6 +38,7 @@ export type Lancamento = {
   operador: string
   venda_id: string | null
   cliente_id: string | null
+  filial_id: string | null
 }
 
 export type Entrada = {
@@ -50,6 +53,7 @@ export type Entrada = {
   validade: string | null
   tipo_entrada: string
   created_at: string
+  filial_id?: string | null
 }
 
 export type Saida = {
@@ -64,6 +68,7 @@ export type Saida = {
   tipo_saida: string
   venda_id: string | null
   created_at: string
+  filial_id?: string | null
 }
 
 export type Venda = {
@@ -80,6 +85,7 @@ export type Venda = {
   status: string
   operador: string
   created_at: string
+  filial_id: string | null
 }
 
 export type Cliente = {
@@ -93,6 +99,14 @@ export type Cliente = {
   estado: string
   cep: string
   observacoes: string
+}
+
+export type Filial = {
+  id: string
+  nome: string
+  endereco: string
+  telefone: string
+  ativo: boolean
 }
 
 export type Fornecedor = {

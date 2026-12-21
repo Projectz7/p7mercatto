@@ -1,16 +1,20 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowUpRight, ClipboardCheck, PackagePlus, Search, TriangleAlert } from 'lucide-react'
+import { ArrowLeftRight, ArrowUpRight, ClipboardCheck, PackagePlus, Search, Trash2, TriangleAlert } from 'lucide-react'
 import { useDados } from '../context/DataContext'
 import { useAuth } from '../context/AuthContext'
 import { api } from '../lib/data'
 import { estoqueBaixo, venceEmBreve } from '../lib/calc'
 import { dataBR, money, num, qtd } from '../lib/utils'
+import { TODAS } from '../lib/filial'
 import type { Produto } from '../types'
 import { Badge, Button, Card, CardBody, CardHeader, Empty, Input, Label, Modal, PageHeader, Select } from '../components/ui'
 
 export function EstoquePage() {
-  const { dados, executar } = useDados()
+  const { dados, executar, filiais, filialId, filialNome, estoqueFilial } = useDados()
+  const ativas = filiais.filter((f) => f.ativo)
+  const [transf, setTransf] = useState<{ origem: string; destino: string; produto: string; itens: Array<{ id: string; quantidade: string }> } | null>(null)
+  const saldoEm = (filial: string, sku: string) => estoqueFilial.find((e) => e.filial_id === filial && e.sku_id === sku)?.quantidade ?? 0
   const { acesso } = useAuth()
   const [busca, setBusca] = useState('')
   const [filtro, setFiltro] = useState('todos')
@@ -39,6 +43,15 @@ export function EstoquePage() {
     return p && v !== '' && Math.abs(num(v) - p.quantidade_sistema) > 0.0001
   })
 
+  async function salvarTransferencia() {
+    if (!transf) return
+    setSalvando(true)
+    const ok = await executar(() => api.transferir(acesso!.empresaId, transf.origem, transf.destino,
+      transf.itens.filter((i) => num(i.quantidade) > 0).map((i) => ({ id: i.id, quantidade: num(i.quantidade) }))))
+    setSalvando(false)
+    if (ok) setTransf(null)
+  }
+
   async function salvarInventario() {
     setSalvando(true)
     const ok = await executar(() => api.inventario(acesso!.empresaId, alterados.map(([id, quantidade]) => ({ id, quantidade })), observacao))
@@ -48,11 +61,12 @@ export function EstoquePage() {
 
   return (
     <>
-      <PageHeader titulo="Estoque" sub="Saldo por produto, alertas e inventário" acao={
+      <PageHeader titulo="Estoque" sub={filialNome ? `Saldo da filial: ${filialNome}` : "Saldo por produto, alertas e inventário"} acao={
         <div className="flex flex-wrap gap-2">
           <Link to="/entradas" className="btn-ghost"><PackagePlus className="h-4 w-4" /> Entrada</Link>
           <Link to="/saidas" className="btn-ghost"><ArrowUpRight className="h-4 w-4" /> Saída</Link>
-          {acesso?.isGerente && <Button variant="primary" onClick={() => setAbrindo(true)}><ClipboardCheck className="h-4 w-4" /> Contar estoque</Button>}
+          {acesso?.isGerente && ativas.length > 1 && <Button onClick={() => setTransf({ origem: filialId !== TODAS ? filialId : ativas[0].id, destino: ativas.find((f) => f.id !== (filialId !== TODAS ? filialId : ativas[0].id))?.id || '', produto: '', itens: [] })}><ArrowLeftRight className="h-4 w-4" /> Transferir entre filiais</Button>}
+          {acesso?.isGerente && filialId !== TODAS && <Button variant="primary" onClick={() => setAbrindo(true)}><ClipboardCheck className="h-4 w-4" /> Contar estoque</Button>}
         </div>
       } />
 
@@ -94,7 +108,7 @@ export function EstoquePage() {
               <tbody>{lista.map((p: Produto) => (
                 <tr key={p.id}>
                   <td><div className="font-medium text-white">{p.nome}</div><div className="text-[11px] text-slate-500">{p.categoria} · {p.unidade_venda}</div></td>
-                  <td className={estoqueBaixo(p) ? 'font-semibold text-amber-400' : 'font-semibold text-slate-100'}>{qtd(p.quantidade_sistema)}</td>
+                  <td className={estoqueBaixo(p) ? 'font-semibold text-amber-400' : 'font-semibold text-slate-100'}>{qtd(p.quantidade_sistema)}{p.quantidade_total != null && <div className="text-[10px] font-normal text-slate-500">empresa: {qtd(p.quantidade_total)}</div>}</td>
                   <td className="text-slate-400">{qtd(p.estoque_minimo)}</td>
                   <td>{money(p.custo_medio)}</td>
                   <td className="money">{money(p.quantidade_sistema * p.custo_medio)}</td>
@@ -106,6 +120,38 @@ export function EstoquePage() {
           )}
         </CardBody>
       </Card>
+
+      <Modal aberto={!!transf} titulo="Transferir mercadoria entre filiais" onFechar={() => setTransf(null)} largura="max-w-2xl">
+        {transf && <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div><Label>Sai da filial</Label><Select value={transf.origem} onChange={(e) => setTransf({ ...transf, origem: e.target.value })}>{ativas.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}</Select></div>
+            <div><Label>Vai para a filial</Label><Select value={transf.destino} onChange={(e) => setTransf({ ...transf, destino: e.target.value })}>{ativas.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}</Select></div>
+          </div>
+          <div className="flex gap-2">
+            <Select className="flex-1" value={transf.produto} onChange={(e) => setTransf({ ...transf, produto: e.target.value })}>
+              <option value="">Selecione o produto...</option>
+              {dados.produtos.map((p) => <option key={p.id} value={p.id}>{p.nome} (na origem: {qtd(saldoEm(transf.origem, p.id))})</option>)}
+            </Select>
+            <Button disabled={!transf.produto || transf.itens.some((i) => i.id === transf.produto)} onClick={() => setTransf({ ...transf, produto: '', itens: [...transf.itens, { id: transf.produto, quantidade: '1' }] })}>Adicionar</Button>
+          </div>
+          <div className="max-h-64 space-y-1 overflow-y-auto">
+            {transf.itens.length === 0 && <p className="py-4 text-center text-xs text-slate-500">Nenhum item.</p>}
+            {transf.itens.map((i, idx) => {
+              const p = dados.produtos.find((x) => x.id === i.id)
+              return <div key={i.id} className="grid grid-cols-[1fr_110px_32px] items-center gap-2 rounded-lg bg-white/[.03] p-2 text-xs">
+                <span className="truncate text-white">{p?.nome}</span>
+                <Input type="number" step="0.001" value={i.quantidade} onChange={(e) => setTransf({ ...transf, itens: transf.itens.map((x, n) => n === idx ? { ...x, quantidade: e.target.value } : x) })} />
+                <button className="text-slate-500 hover:text-red-400" onClick={() => setTransf({ ...transf, itens: transf.itens.filter((_, n) => n !== idx) })}><Trash2 className="h-4 w-4" /></button>
+              </div>
+            })}
+          </div>
+          <p className="text-[11px] text-slate-500">Sai de uma filial e entra na outra. O estoque total da empresa não muda.</p>
+          <div className="flex justify-end gap-2 border-t border-white/10 pt-4">
+            <Button onClick={() => setTransf(null)}>Cancelar</Button>
+            <Button variant="primary" disabled={salvando || !transf.destino || transf.origem === transf.destino || !transf.itens.some((i) => num(i.quantidade) > 0)} onClick={() => void salvarTransferencia()}>{salvando ? 'Transferindo...' : 'Transferir'}</Button>
+          </div>
+        </div>}
+      </Modal>
 
       <Modal aberto={abrindo} titulo="Inventário — contagem de estoque" onFechar={() => setAbrindo(false)} largura="max-w-2xl">
         <p className="mb-4 text-xs text-slate-400">Informe a quantidade contada. A diferença será registrada como entrada ou saída de ajuste.</p>

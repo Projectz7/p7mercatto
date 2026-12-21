@@ -15,7 +15,9 @@ const vazio = (): Record<string, any> => ({
 })
 
 export function ProdutosPage() {
-  const { dados, executar, carregando } = useDados()
+  const { dados, executar, carregando, filiais } = useDados()
+  // Com filiais, o saldo muda só por entrada, saída, venda ou contagem (assim cada loja fica certa).
+  const comFiliais = filiais.some((f) => f.ativo)
   const { acesso } = useAuth()
   const [busca, setBusca] = useState('')
   const [categoria, setCategoria] = useState('')
@@ -42,13 +44,10 @@ export function ProdutosPage() {
   async function salvar() {
     if (!editando) return
     setSalvando(true)
-    const ok = await executar(() =>
-      api.salvarProduto(acesso!.empresaId, {
-        ...editando,
-        pesavel: !!editando.pesavel,
-        ativo: editando.ativo !== false,
-      }),
-    )
+    const payload: Record<string, any> = { ...editando, pesavel: !!editando.pesavel, ativo: editando.ativo !== false }
+    delete payload.quantidade_total
+    if (comFiliais) delete payload.quantidade_sistema
+    const ok = await executar(() => api.salvarProduto(acesso!.empresaId, payload))
     setSalvando(false)
     if (ok) setEditando(null)
   }
@@ -143,7 +142,9 @@ export function ProdutosPage() {
               <div><Label>Validade</Label><Input type="date" value={editando.validade || ''} onChange={(e) => setEditando({ ...editando, validade: e.target.value })} /></div>
               <div><Label>Preço de custo (R$)</Label><Input type="number" step="0.01" value={num(editando.preco_custo)} onChange={(e) => setEditando({ ...editando, preco_custo: e.target.value })} /></div>
               <div><Label>Preço de venda (R$)</Label><Input type="number" step="0.01" value={num(editando.preco_venda)} onChange={(e) => setEditando({ ...editando, preco_venda: e.target.value })} /></div>
-              <div><Label>Estoque inicial / saldo</Label><Input type="number" step="0.001" value={num(editando.quantidade_sistema)} onChange={(e) => setEditando({ ...editando, quantidade_sistema: e.target.value })} /></div>
+              <div><Label>Estoque inicial / saldo</Label>{comFiliais
+                ? <p className="pt-2 text-xs text-slate-400">Com filiais, o saldo entra por Entradas ou pela contagem no Estoque.</p>
+                : <Input type="number" step="0.001" value={num(editando.quantidade_sistema)} onChange={(e) => setEditando({ ...editando, quantidade_sistema: e.target.value })} />}</div>
               <div><Label>Estoque mínimo</Label><Input type="number" step="0.001" value={num(editando.estoque_minimo)} onChange={(e) => setEditando({ ...editando, estoque_minimo: e.target.value })} /></div>
               <div><Label>Localização</Label><Input value={editando.localizacao || ''} onChange={(e) => setEditando({ ...editando, localizacao: e.target.value })} placeholder="Ex.: Prateleira 3" /></div>
               <label className="flex items-center gap-2 self-end pb-2 text-sm text-slate-300">

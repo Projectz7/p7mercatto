@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowUpRight, Barcode, Calculator, CheckCircle2, LoaderCircle, Lock, Printer, Save, Scale, ShieldCheck, Store, Wifi } from 'lucide-react'
+import { ArrowUpRight, Barcode, Calculator, MapPin, Plus, CheckCircle2, LoaderCircle, Lock, Printer, Save, Scale, ShieldCheck, Store, Wifi } from 'lucide-react'
 import { useDados } from '../context/DataContext'
 import { useAuth } from '../context/AuthContext'
 import { api } from '../lib/data'
@@ -15,7 +15,8 @@ import { lerPrecificacao, percentualSobreVenda, precoSugerido, totalImpostos, ty
 const EMPRESA_P7STORE_URL = 'https://p7store.vercel.app/settings'
 
 export function ConfiguracoesPage() {
-  const { dados, executar } = useDados()
+  const { dados, executar, filiais } = useDados()
+  const [filialForm, setFilialForm] = useState<{ id?: string; nome: string; endereco: string; telefone: string; ativo?: boolean } | null>(null)
   const { acesso } = useAuth()
   const [form, setForm] = useState<Record<string, any>>({})
   const [salvando, setSalvando] = useState(false)
@@ -30,6 +31,14 @@ export function ConfiguracoesPage() {
   const pct = (v: string) => (v === '' ? 0 : Math.max(0, Number(v.replace(',', '.')) || 0))
   const categorias = [...new Set(dados.produtos.map((p) => p.categoria).filter(Boolean))].sort()
   const exemploPreco = precoSugerido(10, prec)
+
+  async function salvarFilial() {
+    if (!filialForm || !filialForm.nome.trim()) return
+    setSalvando(true)
+    const ok = await executar(() => api.salvarFilial(acesso!.empresaId, filialForm))
+    setSalvando(false)
+    if (ok) { setFilialForm(null); setMensagem('Filial salva.') }
+  }
 
   async function salvar() {
     setSalvando(true)
@@ -188,6 +197,36 @@ export function ConfiguracoesPage() {
               <div><Label>Dígitos do código do produto</Label><Select value={String(form.etiqueta_digitos_codigo || 4)} onChange={(e) => set('etiqueta_digitos_codigo', Number(e.target.value))}><option value="4">4</option><option value="5">5</option><option value="6">6</option></Select></div>
             </div>
             <p className="text-[11px] leading-relaxed text-slate-500">Use a mesma configuração da balança. O código do produto na balança deve ser igual ao campo Código do produto aqui no Mercatto. No PDV, é só passar a etiqueta no leitor.</p>
+          </CardBody>
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <CardHeader titulo="Filiais (lojas)" sub="Uma empresa, várias lojas: cada uma com estoque, vendas e caixa separados" acao={
+            <Button sm onClick={() => setFilialForm({ nome: '', endereco: '', telefone: '' })}><Plus className="h-3.5 w-3.5" /> Nova filial</Button>
+          } />
+          <CardBody className="space-y-3">
+            {filiais.length === 0 && <p className="text-sm text-slate-400">A empresa ainda funciona como uma loja só. Ao cadastrar a primeira filial, todo o estoque atual passa para ela, e cada máquina passa a escolher em qual filial está.</p>}
+            {filiais.map((f) => (
+              <div key={f.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-white/[.03] p-3 text-sm">
+                <MapPin className="h-4 w-4 text-brand-400" />
+                <div className="min-w-0 flex-1"><p className="font-semibold text-white">{f.nome}</p><p className="truncate text-xs text-slate-500">{[f.endereco, f.telefone].filter(Boolean).join(' · ') || 'Sem endereço'}</p></div>
+                {!f.ativo && <Badge tone="amber">Desativada</Badge>}
+                <Button sm onClick={() => setFilialForm({ ...f })}>Editar</Button>
+              </div>
+            ))}
+            {filialForm && (
+              <div className="grid gap-3 rounded-xl border border-brand-500/30 p-3 sm:grid-cols-3">
+                <div><Label>Nome da filial</Label><Input value={filialForm.nome} onChange={(e) => setFilialForm({ ...filialForm, nome: e.target.value })} placeholder="Ex.: Loja Centro" /></div>
+                <div><Label>Endereço</Label><Input value={filialForm.endereco} onChange={(e) => setFilialForm({ ...filialForm, endereco: e.target.value })} /></div>
+                <div><Label>Telefone</Label><Input value={filialForm.telefone} onChange={(e) => setFilialForm({ ...filialForm, telefone: e.target.value })} /></div>
+                {filialForm.id && <label className="flex items-center gap-2 text-sm text-slate-300"><input type="checkbox" className="h-4 w-4 accent-orange-500" checked={filialForm.ativo !== false} onChange={(e) => setFilialForm({ ...filialForm, ativo: e.target.checked })} /> Filial ativa</label>}
+                <div className="flex gap-2 sm:col-span-3 sm:justify-end">
+                  <Button onClick={() => setFilialForm(null)}>Cancelar</Button>
+                  <Button variant="primary" disabled={salvando || !filialForm.nome.trim()} onClick={() => void salvarFilial()}>Salvar filial</Button>
+                </div>
+              </div>
+            )}
+            <p className="text-[11px] leading-relaxed text-slate-500">O operador entra com a própria conta em qualquer loja: quem define a filial é a máquina (escolhida no topo da tela). O DiGest e o PreciCalc continuam vendo a empresa inteira.</p>
           </CardBody>
         </Card>
 

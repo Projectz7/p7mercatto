@@ -47,6 +47,7 @@ export function normVenda(raw: any): Venda {
     status: texto(o.status, 20) || 'concluida',
     operador: texto(o.operador, 80),
     created_at: texto(o.created_at, 40),
+    filial_id: typeof o.filial_id === 'string' ? o.filial_id : null,
   }
 }
 
@@ -66,6 +67,7 @@ export function normLancamento(raw: any): Lancamento {
     operador: texto(o.operador, 80),
     venda_id: typeof o.venda_id === 'string' ? o.venda_id : null,
     cliente_id: typeof o.cliente_id === 'string' ? o.cliente_id : null,
+    filial_id: typeof o.filial_id === 'string' ? o.filial_id : null,
   }
 }
 

@@ -7,6 +7,7 @@ import { ProdutosPage } from './pages/ProdutosPage'
 import { EstoquePage } from './pages/EstoquePage'
 import { EntradasPage } from './pages/EntradasPage'
 import { ImportarNotaPage } from './pages/ImportarNotaPage'
+import { FuncionariosPage } from './pages/FuncionariosPage'
 import { SaidasPage } from './pages/SaidasPage'
 import { ClientesPage, FornecedoresPage } from './pages/ClientesPage'
 import { CaixaPage } from './pages/CaixaPage'
@@ -28,6 +29,7 @@ export default function App() {
           <Route path="/saidas" element={<SaidasPage />} />
           <Route path="/clientes" element={<ClientesPage />} />
           <Route path="/fornecedores" element={<FornecedoresPage />} />
+          <Route path="/funcionarios" element={<FuncionariosPage />} />
           <Route path="/caixa" element={<CaixaPage />} />
           <Route path="/relatorios" element={<RelatoriosPage />} />
           <Route path="/configuracoes" element={<ConfiguracoesPage />} />

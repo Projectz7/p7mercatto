@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { lerSessao } from './session'
+import { filialDoCabecalho } from './filial'
 
 /** Mesmo projeto do P7Store — nenhum banco novo. */
 export const SUPABASE_URL =
@@ -15,6 +16,8 @@ let empresaToken: string | null = lerSessao()?.token || null
 const customFetch: typeof fetch = (input, init) => {
   const headers = new Headers(init?.headers || {})
   if (empresaToken) headers.set('x-empresa-token', empresaToken)
+  const filial = filialDoCabecalho()
+  if (filial) headers.set('x-filial-id', filial)
   return fetch(input, { ...init, headers })
 }
 

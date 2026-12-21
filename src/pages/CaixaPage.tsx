@@ -75,7 +75,7 @@ export function CaixaPage() {
           ) : <Badge tone="blue">Operador: {eu}</Badge>}
           <Button onClick={() => abrir('entrada')}><Plus className="h-4 w-4" /> Suprimento</Button>
           <Button onClick={() => abrir('saida')}><ArrowUpRight className="h-4 w-4" /> Sangria</Button>
-          {gerente && <Button variant="primary" onClick={() => void executar(() => api.fecharCaixa(acesso!.empresaId, acesso!.nome))}><LockKeyhole className="h-4 w-4" /> Fechar caixa</Button>}
+          <Button variant="primary" onClick={() => void executar(() => api.fecharCaixa(acesso!.empresaId, acesso!.nome))}><LockKeyhole className="h-4 w-4" /> {gerente ? 'Fechar caixa' : 'Fechar meu caixa'}</Button>
         </div>
       } />
 

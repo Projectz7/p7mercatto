@@ -11,7 +11,7 @@ import type { Cliente } from '../types'
 const vazio = (): Record<string, any> => ({ nome: '', telefone: '', email: '', cnpj: '', endereco: '', cidade: '', estado: '', cep: '', observacoes: '' })
 
 export function ClientesPage() {
-  const { dados, executar } = useDados()
+  const { dados, dadosEmpresa, executar } = useDados()
   const { acesso } = useAuth()
   const [busca, setBusca] = useState('')
   const [editando, setEditando] = useState<Record<string, any> | null>(null)
@@ -19,7 +19,7 @@ export function ClientesPage() {
   const [soDevedores, setSoDevedores] = useState(false)
   const [recebendo, setRecebendo] = useState<{ cliente: Cliente; saldo: number; valor: string; forma: string } | null>(null)
 
-  const fiado = useMemo(() => fiadoPorCliente(dados), [dados])
+  const fiado = useMemo(() => fiadoPorCliente(dadosEmpresa), [dadosEmpresa])
   const totalAberto = useMemo(() => [...fiado.values()].reduce((s, r) => s + r.saldo, 0), [fiado])
 
   const lista = useMemo(() => {
