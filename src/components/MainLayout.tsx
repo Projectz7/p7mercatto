@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
   ArrowUpRight, BarChart3, Boxes, ClipboardList, CreditCard, LayoutDashboard,
-  ListChecks, LogOut, MapPin, Menu, UserCog, PackagePlus, ShoppingCart, Store, Truck, Users, Wallet, X,
+  ListChecks, LogOut, Menu, UserCog, PackagePlus, ShoppingCart, Truck, Users, Wallet, X,
 } from 'lucide-react'
 import { AuthProvider, useAuth } from '../context/AuthContext'
 import { DataProvider, useDados } from '../context/DataContext'
 import { BrandMark } from './BrandHeader'
 import { EmpresaBrand, EmpresaMark } from './EmpresaBrand'
 import { Loader } from './ui'
+import { BotaoFilial, EscolhaFilial } from './FilialSeletor'
 import { SUPABASE_CONFIGURADO } from '../lib/supabase'
 import { cn } from '../lib/utils'
 import { TODAS } from '../lib/filial'
@@ -85,7 +86,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 
 function Conteudo() {
   const { acesso, carregando, signOut } = useAuth()
-  const { dados, erro, filiais, filialId, filialNome, escolherFilial } = useDados()
+  const { dados, erro, filiais, filialId, filialNome } = useDados()
   const filiaisAtivas = filiais.filter((f) => f.ativo)
   const [menu, setMenu] = useState(false)
   const location = useLocation()
@@ -138,15 +139,7 @@ function Conteudo() {
           <h1 className="text-2xl font-bold text-white">Em qual filial está esta máquina?</h1>
           <p className="mt-2 max-w-md text-sm text-slate-400">Escolha uma vez neste aparelho. As vendas, entradas e o caixa feitos aqui ficam nessa filial. Você pode trocar depois no topo da tela.</p>
         </div>
-        <div className="grid w-full max-w-md gap-2">
-          {filiaisAtivas.map((f) => (
-            <button key={f.id} className="btn-ghost justify-start !py-3 text-left" onClick={() => escolherFilial(f.id)}>
-              <Store className="h-4 w-4 text-brand-400" />
-              <span className="min-w-0"><span className="block font-semibold text-white">{f.nome}</span>{f.endereco && <span className="block truncate text-xs text-slate-500">{f.endereco}</span>}</span>
-            </button>
-          ))}
-          {acesso.isGerente && <button className="text-xs text-slate-500 hover:underline" onClick={() => escolherFilial(TODAS)}>Ver todas as filiais (só consulta)</button>}
-        </div>
+        <div className="w-full max-w-md"><EscolhaFilial /></div>
         <button className="text-xs text-slate-500 hover:underline" onClick={() => void signOut()}>Sair</button>
       </div>
     )
@@ -190,15 +183,7 @@ function Conteudo() {
               {' · '}{acesso.nome}
             </p>
           </div>
-          {filiaisAtivas.length > 0 && (
-            <label className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[.03] px-2 py-1 text-xs text-slate-300" title="Filial desta máquina">
-              <MapPin className="h-3.5 w-3.5 text-brand-400" />
-              <select className="max-w-[160px] cursor-pointer bg-transparent outline-none" value={filialId} onChange={(e) => escolherFilial(e.target.value)}>
-                {filiaisAtivas.map((f) => <option key={f.id} value={f.id} className="bg-[#0c0f15]">{f.nome}</option>)}
-                {acesso.isGerente && <option value={TODAS} className="bg-[#0c0f15]">Todas (consulta)</option>}
-              </select>
-            </label>
-          )}
+          <BotaoFilial />
           {!SUPABASE_CONFIGURADO && (
             <span className="hidden rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-300 sm:block">
               Configure as variáveis do Supabase
@@ -220,7 +205,7 @@ function Conteudo() {
 
         {filialId === TODAS && (
           <div className="mx-4 mt-4 rounded-xl border border-blue-500/30 bg-blue-500/10 px-4 py-2.5 text-xs text-blue-200 sm:mx-6">
-            Você está vendo {filialNome.toLowerCase()} juntas. Para vender, dar entrada ou mexer no caixa, escolha uma filial no topo.
+            Você está vendo {filialNome.toLowerCase()} juntas. Para vender, dar entrada ou mexer no caixa, toque em "Filial" no topo e escolha a loja.
           </div>
         )}
 

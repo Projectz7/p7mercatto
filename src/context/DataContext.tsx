@@ -12,6 +12,8 @@ type DataCtx = {
   /** Dados da empresa inteira, sem filtro de filial (fiado, cadastros). */
   dadosEmpresa: Dados
   filiais: Filial[]
+  /** Filiais ativas em que quem está usando pode trabalhar. */
+  filiaisDoUsuario: Filial[]
   /** Filial escolhida nesta máquina: id, TODAS ou vazio (ainda não escolheu). */
   filialId: string
   filialNome: string
@@ -28,6 +30,7 @@ const Ctx = createContext<DataCtx>({
   dados: VAZIO,
   dadosEmpresa: VAZIO,
   filiais: [],
+  filiaisDoUsuario: [],
   filialId: '',
   filialNome: '',
   escolherFilial: () => {},
@@ -140,8 +143,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   )
 
   const value = useMemo(
-    () => ({ dados, dadosEmpresa, filiais, filialId, filialNome, escolherFilial, estoqueFilial, carregando, erro, recarregar, executar }),
-    [dados, dadosEmpresa, filiais, filialId, filialNome, escolherFilial, estoqueFilial, carregando, erro, recarregar, executar],
+    () => ({ dados, dadosEmpresa, filiais, filiaisDoUsuario, filialId, filialNome, escolherFilial, estoqueFilial, carregando, erro, recarregar, executar }),
+    [dados, dadosEmpresa, filiais, filiaisDoUsuario, filialId, filialNome, escolherFilial, estoqueFilial, carregando, erro, recarregar, executar],
   )
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
